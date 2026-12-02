@@ -1,0 +1,13 @@
+# Changelog
+
+Newest first. One section per version, headed `## <version> (<date>)`, with plain bullets written for players. The newest section is what the Discord release post quotes.
+
+## 0.1.0-beta1 (unreleased)
+
+- First beta for WoW Forever (interface 16001).
+- Announces a pet skill you can learn at your level or in your zone, on login, level-up and zone changes.
+- The pop-up says whether your current pet can learn it: by family, by pet level and by what it already knows.
+- Step-by-step guide: stable your pet, pick a beast, go and tame it, learn the skill, teach it to your pet. Steps complete by themselves where the game lets the addon see it.
+- Its own arrow with distance, plus world map and minimap pins. No TomTom needed.
+- Data from Petopia Forever: 32 pet skills, 155 ranks, 455 beasts that teach them.
+- No coordinates are shipped yet. The arrow uses spots you've seen yourself, or Questie's spawn data if Questie is installed.

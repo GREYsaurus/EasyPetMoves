@@ -1,0 +1,21 @@
+package-as: EasyPetMoves
+
+# The addon lives in the EasyPetMoves/ subfolder; package only that.
+move-folders:
+    EasyPetMoves/EasyPetMoves: EasyPetMoves
+
+# CurseForge and the GitHub release show CHANGELOG.md instead of the commit list.
+manual-changelog:
+    filename: CHANGELOG.md
+    markup-type: markdown
+
+ignore:
+    - README.md
+    - CHANGELOG.md
+    - TODO.md
+    - docs
+    - tests
+    - tools
+    - curseforge
+    - discord
+    - dist

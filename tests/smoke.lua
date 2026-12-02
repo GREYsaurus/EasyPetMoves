@@ -1,0 +1,407 @@
+-- Loads every addon file in TOC order against a small mock of the WoW API and walks through a
+-- session: login, announcement, a full taming guide, the arrow maths, slash commands.
+-- Run with: python tests/run_tests.py
+local ADDON_DIR = ...
+
+local checks, failed = 0, 0
+local function check(cond, what)
+    checks = checks + 1
+    if not cond then
+        failed = failed + 1
+        print("FAIL: " .. what)
+    end
+end
+
+---------------------------------------------------------------------------------------------
+-- Mock world
+---------------------------------------------------------------------------------------------
+local W = {
+    class = "HUNTER", level = 12, zone = "Silverpine Forest", map = 1421, px = 0.50, py = 0.50,
+    facing = 0, combat = false, time = 1000, pet = nil, target = nil, npc = nil,
+    trainerType = nil, services = {}, chat = {}, timers = {}, petSpells = {},
+}
+_G.W = W
+
+local MAPS = {
+    [947] = { name = "Azeroth", parent = 946, type = 1 },
+    [946] = { name = "Cosmic", parent = 0, type = 0 },
+    [1415] = { name = "Eastern Kingdoms", parent = 947, type = 2 },
+    [1421] = { name = "Silverpine Forest", parent = 1415, type = 3, ox = 1000, oy = 3000, w = 4000, h = 2600 },
+    [1420] = { name = "Tirisfal Glades", parent = 1415, type = 3, ox = 4000, oy = 4000, w = 4500, h = 3000 },
+}
+
+local function noop() end
+local frameMT
+local function NewRegion()
+    local r = { shown = true, points = {}, scripts = {}, scale = 1, w = 100, h = 20, text = "" }
+    return setmetatable(r, frameMT)
+end
+frameMT = { __index = function(t, k)
+    local methods = {
+        CreateTexture = function() return NewRegion() end,
+        CreateFontString = function() return NewRegion() end,
+        SetScript = function(self, name, fn) self.scripts[name] = fn end,
+        HookScript = function(self, name, fn) self.scripts[name] = fn end,
+        GetScript = function(self, name) return self.scripts[name] end,
+        RegisterEvent = function(self, e) local ev = rawget(self, "events") or {}; rawset(self, "events", ev); ev[e] = true end,
+        Show = function(self) self.shown = true end,
+        Hide = function(self) local was = self.shown; self.shown = false; if was and self.scripts.OnHide then self.scripts.OnHide(self) end end,
+        SetShown = function(self, v) if v then self.shown = true else self.shown = false end end,
+        IsShown = function(self) return self.shown end,
+        SetText = function(self, s) self.text = s end,
+        GetText = function(self) return self.text end,
+        GetStringHeight = function() return 14 end,
+        GetHeight = function(self) return self.h end,
+        GetWidth = function(self) return self.w end,
+        SetHeight = function(self, v) self.h = v end,
+        SetWidth = function(self, v) self.w = v end,
+        SetSize = function(self, w, h) self.w, self.h = w, h end,
+        GetScale = function(self) return self.scale end,
+        SetScale = function(self, v) self.scale = v end,
+        GetPoint = function() return "CENTER", nil, "CENTER", 0, 0 end,
+        GetParent = function(self) return self.parent end,
+        GetFrameLevel = function() return 1 end,
+        GetChecked = function(self) return self.checked end,
+        SetChecked = function(self, v) self.checked = v end,
+        SetValue = function(self, v) self.value = v end,
+        GetVerticalScroll = function() return 0 end,
+        SetRotation = function(self, a) self.rotation = a end,
+        SetVertexColor = function(self, r, g, b) self.color = { r, g, b } end,
+        GetMapID = function() return W.viewMap or W.map end,
+        GetCanvas = function(self) local c = rawget(self, "canvas") or NewRegion(); rawset(self, "canvas", c); return c end,
+    }
+    if methods[k] then return methods[k] end
+    -- any other widget method (SetPoint, SetFont, ...) does nothing; plain fields stay nil
+    if type(k) == "string" and k:match("^%u") then return noop end
+    return nil
+end }
+
+local allFrames = {}
+function CreateFrame(kind, name, parent)
+    local f = NewRegion()
+    f.kind, f.parent = kind, parent
+    allFrames[#allFrames + 1] = f
+    if name then _G[name] = f end
+    return f
+end
+UIParent = NewRegion()
+Minimap = NewRegion()
+WorldMapFrame = NewRegion()
+WorldMapFrame.OnMapChanged = noop
+GameTooltip = NewRegion()
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, s) W.chat[#W.chat + 1] = s end }
+UISpecialFrames = {}
+SlashCmdList = {}
+SOUNDKIT = {}
+Enum = { UIMapType = { Zone = 3 }, TrainerType = { Pet = 3 }, SpellBookSpellBank = { Player = 0, Pet = 1 } }
+ERR_LEARN_SPELL_S = "You have learned a new spell: %s."
+ERR_LEARN_ABILITY_S = "You have learned a new ability: %s."
+ERR_PET_LEARN_SPELL_S = "Your pet has learned a new spell: %s."
+
+function hooksecurefunc() end
+function PlaySound() end
+function GetTime() return W.time end
+function time() return 1700000000 + W.time end
+function GetBuildInfo() return "1.60.1", "71037", "Dec 1 2026", 16001 end
+function GetRealmName() return "" end
+function GetRealZoneText() return W.zone end
+function GetLocale() return "enUS" end
+function GetCVar() return "0" end
+function InCombatLockdown() return W.combat end
+function GetPlayerFacing() return W.facing end
+function strsplit(sep, s)
+    local out = {}
+    for part in (s .. sep):gmatch("(.-)%" .. sep) do out[#out + 1] = part end
+    return unpack(out)
+end
+function CreateVector2D(x, y) return { x = x, y = y } end
+function geterrorhandler() return function(e) error(e, 0) end end
+
+function UnitClass() return "Hunter", W.class end
+function UnitName(u)
+    if u == "player" then return "Tester" end
+    if u == "pet" then return W.pet and W.pet.name end
+    if u == "npc" then return W.npc end
+end
+function UnitLevel(u)
+    if u == "player" then return W.level end
+    if u == "pet" then return W.pet and W.pet.level end
+end
+function UnitGUID(u)
+    if u == "player" then return "Player-1-0000ABCD" end
+    if u == "pet" then return W.pet and W.pet.guid end
+    if u == "target" then return W.target and ("Creature-0-1-2-3-" .. W.target .. "-000001") end
+end
+function UnitExists(u)
+    if u == "pet" then return W.pet ~= nil end
+    if u == "npc" then return W.npc ~= nil end
+    return true
+end
+function UnitIsDead() return false end
+function UnitCreatureFamily(u) return u == "pet" and W.pet and W.pet.family or nil end
+
+C_Timer = { After = function(_, fn) W.timers[#W.timers + 1] = fn end }
+C_AddOns = { GetAddOnMetadata = function() return "@project-version@" end }
+C_Map = {
+    GetBestMapForUnit = function() return W.map end,
+    GetPlayerMapPosition = function() if W.px then return { x = W.px, y = W.py } end end,
+    GetMapInfo = function(id) local m = MAPS[id]; if m then return { mapID = id, name = m.name, parentMapID = m.parent, mapType = m.type } end end,
+    GetMapChildrenInfo = function()
+        local out = {}
+        for id, m in pairs(MAPS) do out[#out + 1] = { mapID = id, name = m.name, mapType = m.type } end
+        return out
+    end,
+    -- world x = north (+), world y = west (+); map x grows east, map y grows south
+    GetWorldPosFromMapPos = function(id, v)
+        local m = MAPS[id]
+        if not m or not m.w then return nil end
+        return 0, { x = m.ox - v.y * m.h, y = m.oy - v.x * m.w }
+    end,
+}
+C_Minimap = { GetViewRadius = function() return 200 end }
+C_Trainer = { GetTrainerType = function() return W.trainerType end }
+function GetNumTrainerServices() return #W.services end
+function GetTrainerServiceInfo(i) local s = W.services[i]; return s[1], s[2], nil, 1, s[3] end
+C_SpellBook = {
+    HasPetSpells = function() return #W.petSpells end,
+    GetSpellBookItemName = function(i) return W.petSpells[i][1], W.petSpells[i][2] end,
+}
+
+local function RunTimers()
+    for _ = 1, 10 do
+        local t = W.timers
+        if #t == 0 then return end
+        W.timers = {}
+        for _, fn in ipairs(t) do fn() end
+    end
+end
+
+---------------------------------------------------------------------------------------------
+-- Load the addon
+---------------------------------------------------------------------------------------------
+local ns = {}
+for line in io.lines(ADDON_DIR .. "/EasyPetMoves.toc") do
+    if line:match("%.lua%s*$") then
+        local path = ADDON_DIR .. "/" .. line:gsub("\\", "/"):gsub("%s+$", "")
+        local chunk, err = loadfile(path)
+        if not chunk then error(err) end
+        chunk("EasyPetMoves", ns)
+    end
+end
+
+local function Fire(event, ...)
+    for _, f in ipairs(allFrames) do
+        local ev = rawget(f, "events")
+        if ev and ev[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
+    end
+end
+local D = ns.Data
+
+---------------------------------------------------------------------------------------------
+-- Data sanity
+---------------------------------------------------------------------------------------------
+local nAb, nRank, nBeast, noSource = 0, 0, 0, 0
+for name, ab in pairs(D.abilities) do
+    nAb = nAb + 1
+    check(ab.source == "tame" or ab.source == "trainer", name .. " has a source")
+    local last = 0
+    for rank, r in ipairs(ab.ranks) do
+        nRank = nRank + 1
+        check(r.level >= last, name .. " rank " .. rank .. " levels ascend")
+        last = r.level
+        if ab.source == "tame" and #r.beasts == 0 then noSource = noSource + 1 end
+        for _, b in ipairs(r.beasts) do
+            nBeast = nBeast + 1
+            check(type(b.id) == "number" and b.id > 0, name .. " beast id")
+            check(type(b.name) == "string" and type(b.zone) == "string", name .. " beast fields")
+            check(b.minLevel <= b.maxLevel, b.name .. " level range")
+            check(b.verified == false, b.name .. " is not marked verified")
+            if ab.families ~= "all" and not b.suspect and b.name ~= "Dark Screecher" then
+                check(D.FamilyCanLearn(ab, b.family), b.name .. " (" .. b.family .. ") is in a family that learns " .. name)
+            end
+        end
+    end
+end
+check(nAb == 32, "32 abilities: 24 tamed + 8 trainer (" .. nAb .. ")")
+print(string.format("data: %d abilities, %d ranks, %d beast entries, %d ranks with no known source", nAb, nRank, nBeast, noSource))
+-- one NPC id must always be the same beast
+for id, list in pairs(D.beastsById) do
+    for _, b in ipairs(list) do check(b.name == list[1].name, "npc " .. id .. " has one name") end
+end
+
+---------------------------------------------------------------------------------------------
+-- Session
+---------------------------------------------------------------------------------------------
+EasyPetMovesDB = nil
+Fire("ADDON_LOADED", "EasyPetMoves")
+Fire("PLAYER_LOGIN")
+check(ns.isHunter, "hunter detected")
+check(ns.db and ns.char, "saved variables created")
+check(ns.Version() == "dev", "unpackaged version reads as dev")
+check(ns.ZoneMapID("Silverpine Forest") == 1421, "zone name resolves to its map id")
+
+-- level 12 in Silverpine: Worg (10-11) teaches Bite 2 and Furious Howl 1 right here
+local cands = ns.Candidates()
+check(#cands > 0, "candidates at level 12")
+check(cands[1].inZone, "the first candidate is one from this zone")
+local byName = {}
+for _, c in ipairs(cands) do byName[c.ability] = c end
+check(byName["Bite"] and byName["Bite"].rank == 2, "Bite rank 2 at level 12")
+check(byName["Furious Howl"] and byName["Furious Howl"].rank == 1, "Furious Howl rank 1 at level 12")
+check(byName["Dash"] == nil, "Dash (pet level 30) is not offered at 12")
+check(byName["Growl"] and byName["Growl"].rank == 2, "Growl rank 2 from the trainer")
+
+-- the login check opens the pop-up
+RunTimers()
+check(EasyPetMovesPopup and EasyPetMovesPopup.shown, "pop-up shown after login")
+local first = EasyPetMovesPopup.cand
+check(first ~= nil, "pop-up has a candidate")
+-- closing it = remind me later: not shown again on a zone event
+EasyPetMovesPopup:Hide()
+Fire("ZONE_CHANGED"); RunTimers()
+check(not EasyPetMovesPopup.shown, "snoozed skill is not re-announced on a subzone change")
+
+-- no pop-ups in combat: queued until combat ends
+W.combat = true
+ns.Check("manual")
+check(not EasyPetMovesPopup.shown, "no pop-up in combat")
+W.combat = false
+Fire("PLAYER_REGEN_ENABLED")
+check(EasyPetMovesPopup.shown, "queued pop-up appears after combat")
+EasyPetMovesPopup.handled = true
+EasyPetMovesPopup:Hide()
+
+-- pet verdicts
+check(ns.PetVerdict("Bite", 2) == "nopet", "no pet")
+W.pet = { name = "Snips", level = 12, family = "Crab", guid = "Pet-0-1-2-3-3106-0A" }
+check(ns.PetVerdict("Bite", 2) == "cannot", "a crab cannot learn Bite")
+check(ns.PetVerdict("Claw", 2) == "can", "a crab can learn Claw 2")
+check(ns.PetVerdict("Claw", 3) == "level", "pet level too low for Claw 3")
+W.petSpells = { { "Claw", "Rank 2" }, { "Growl", "Rank 1" } }
+check(ns.PetVerdict("Claw", 2) == "has", "pet already knows Claw 2")
+check(ns.PetVerdict("Cower", 1) == "can", "all families learn Cower")
+
+-- full taming guide for Furious Howl 1 with a pet out
+ns.Guide.Start("Furious Howl", 1)
+local g = ns.char.guide
+check(g and table.concat(g.steps, ",") == "stable,pick,travel,learn,teach", "five steps with a pet out")
+check(ns.Guide.StepId() == "stable", "starts at the stable step")
+check(ns.Nav.target == nil, "no stable master known: no arrow, no guess")
+-- open a stable master: remembered, then the pet is put away
+W.npc = "Sarah Goode"
+Fire("PET_STABLE_SHOW")
+check(#ns.db.stables == 1 and ns.db.stables[1].name == "Sarah Goode", "stable master remembered")
+W.pet = nil; W.petSpells = {}
+Fire("UNIT_PET", "player"); RunTimers()
+check(ns.Guide.StepId() == "pick", "stable step completes by itself")
+check(ns.Guide.Beast() and ns.Guide.Beast().name == "Worg", "a beast in this zone is preselected (" .. tostring(ns.Guide.Beast() and ns.Guide.Beast().name) .. ")")
+ns.Guide.Next()
+check(ns.Guide.StepId() == "travel", "travel step")
+check(ns.Nav.target == nil, "no coordinates for the beast: no arrow")
+-- target a Worg: the spot is recorded and the arrow appears
+W.target = 1765; W.px, W.py = 0.46, 0.71
+Fire("PLAYER_TARGET_CHANGED")
+check(ns.db.seen[1765] and ns.db.seen[1765].x == 46 and ns.db.seen[1765].y == 71, "seen spot recorded")
+ns.Guide.SelectBeast(ns.Guide.Beast())
+check(ns.Nav.target and ns.Nav.target.x == 46, "arrow now points at the recorded spot")
+-- tame it
+W.pet = { name = "Worg", level = 10, family = "Wolf", guid = "Pet-0-1-2-3-1765-0B" }
+Fire("UNIT_PET", "player"); RunTimers()
+check(ns.Guide.StepId() == "learn", "taming completes the travel step")
+Fire("CHAT_MSG_SYSTEM", "You have learned a new spell: Furious Howl (Rank 1).")
+check(ns.KnownRank("Furious Howl") == 1, "learn message recorded")
+check(ns.Guide.StepId() == "teach", "learning completes the learn step")
+W.petSpells = { { "Furious Howl", "Rank 1" } }
+Fire("SPELLS_CHANGED")
+check(ns.char.guide == nil, "guide finishes when the pet knows the skill")
+RunTimers()
+EasyPetMovesPopup.handled = true; EasyPetMovesPopup:Hide()
+
+-- hyperlink form of the learn message, and Beast Training scan
+Fire("CHAT_MSG_SYSTEM", "You have learned a new spell: |cff71d5ff|Hspell:17253|h[Bite (Rank 2)]|h|r.")
+check(ns.KnownRank("Bite") == 2, "learn message with a spell link")
+W.trainerType = 3; W.npc = nil
+W.services = { { "Growl", "used", "Rank 2" }, { "Cower", "available", "Rank 1" }, { "Not A Skill", "available", "" } }
+Fire("TRAINER_UPDATE")
+check(ns.KnownRank("Growl") == 2 and ns.KnownRank("Cower") == 1, "Beast Training window read")
+W.trainerType = 0
+W.services = { { "Claw", "available", "Rank 4" } }
+Fire("TRAINER_UPDATE")
+check(ns.KnownRank("Claw") == 0, "a non-pet trainer window is ignored")
+
+-- level up: newly unlocked ranks
+Fire("PLAYER_LEVEL_UP", 16); W.level = 16
+local c16 = {}
+for _, c in ipairs(ns.Candidates()) do c16[c.ability] = c.rank end
+check(c16["Bite"] == 3, "Bite rank 3 at level 16")
+check(c16["Furious Howl"] == nil, "a known skill is not offered again")
+ns.Dismiss("Bite", 3)
+c16 = {}
+for _, c in ipairs(ns.Candidates()) do c16[c.ability] = c.rank end
+check(c16["Bite"] == nil, "dismissed skill is not offered")
+
+-- arrow maths: target due north -> angle 0 with facing north; due west -> +pi/2
+local arrow
+W.px, W.py, W.facing = 0.50, 0.50, 0
+ns.Nav.Set(1421, 50, 40, "north")
+arrow = EasyPetMovesArrow
+arrow.scripts.OnUpdate(arrow, 1)
+check(math.abs(arrow.tex.rotation) < 1e-6, "target north, facing north: arrow straight up")
+check(arrow.dist.text == "260 yd", "distance in yards (" .. tostring(arrow.dist.text) .. ")")
+ns.Nav.Set(1421, 40, 50, "west")
+arrow.scripts.OnUpdate(arrow, 1)
+check(math.abs(arrow.tex.rotation - math.pi / 2) < 1e-6, "target west: arrow turned 90 degrees left")
+W.facing = math.pi / 2
+arrow.scripts.OnUpdate(arrow, 1)
+check(math.abs(arrow.tex.rotation) < 1e-6, "facing west toward a western target: straight up")
+-- another zone on the same continent
+ns.Nav.Set(1420, 50, 50, "tirisfal")
+arrow.scripts.OnUpdate(arrow, 1)
+check(arrow.dist.text:find("yd"), "cross-zone distance (" .. tostring(arrow.dist.text) .. ")")
+-- no position (instance): no error, says so
+local sx, sy = W.px, W.py
+W.px = nil
+arrow.scripts.OnUpdate(arrow, 1)
+check(arrow.dist.text == "no position here", "instance: no position message")
+W.px, W.py = sx, sy
+-- no facing
+W.facing = nil
+ns.Nav.Set(1421, 50, 40, "north")
+arrow.scripts.OnUpdate(arrow, 1)
+check(arrow.dist.text:find("no direction"), "no facing: distance only")
+W.facing = 0
+-- arrival clears it
+W.px, W.py = 0.50, 0.405
+arrow.scripts.OnUpdate(arrow, 1)
+check(ns.Nav.target == nil, "auto-clear on arrival")
+
+-- slash commands don't error
+for _, cmd in ipairs({ "", "list", "toggle", "toggle", "check", "start bite", "guide", "next", "back", "stop",
+                       "way 40 60", "clear", "known claw 2", "forget claw", "scan", "export", "debug", "debug",
+                       "reset", "reset all", "options", "discord", "nonsense" }) do
+    local ok, err = pcall(SlashCmdList["EASYPETMOVES"], cmd)
+    check(ok, "/epm " .. cmd .. ": " .. tostring(err))
+    RunTimers()
+end
+-- trainer-skill guide and the "use current pet" path
+ns.Guide.Start("Growl", 3)
+check(ns.char.guide == nil or ns.Guide.StepId() == "trainer" or ns.Guide.StepId() == "teach", "trainer guide starts")
+ns.Guide.Stop(true)
+ns.Guide.Start("Claw", 1, "pet")
+check(ns.Guide.StepId() == "teach", "skip-guide path goes straight to teaching")
+for _, id in ipairs({ "stable", "pick", "travel", "learn", "trainer", "teach" }) do
+    local t, b = ns.Guide.Describe(id)
+    check(type(t) == "string" and type(b) == "string" and #b > 0, "step text: " .. id)
+end
+ns.UI.RefreshGuide()
+ns.Guide.Stop(true)
+
+-- other classes: completely silent
+W.class = "MAGE"; W.chat = {}
+EasyPetMovesDB = nil
+Fire("ADDON_LOADED", "EasyPetMoves"); Fire("PLAYER_LOGIN"); RunTimers()
+Fire("PLAYER_LEVEL_UP", 20); RunTimers()
+check(#W.chat == 0, "nothing printed on a non-hunter")
+
+print(string.format("%d checks, %d failed", checks, failed))
+if failed > 0 then os.exit(1) end

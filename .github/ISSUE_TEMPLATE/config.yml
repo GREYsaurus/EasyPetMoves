@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Join our Discord
+    url: https://discord.gg/2e2tkJx5k5
+    about: The fastest place for bug reports (#bug-reports), ideas (#suggestions) and help (#help). Pick the Easy Pet Moves tag.
+  - name: CurseForge page
+    url: https://www.curseforge.com/wow/addons/easy-pet-moves
+    about: Downloads and comments.

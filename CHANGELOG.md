@@ -2,6 +2,16 @@
 
 Newest first. One section per version, headed `## <version> (<date>)`, with plain bullets written for players. The newest section is what the Discord release post quotes.
 
+## 0.1.0 (2026-12-03)
+
+First full release for WoW Forever. For hunters only; other classes never see it.
+- Tells you when a new pet skill is available at your level or in your zone, and whether your current pet can learn it.
+- A step-by-step guide to get it: stable your pet, pick a beast, go and tame it, learn the skill, then teach it to your pet. Most steps complete by themselves.
+- Its own arrow with distance, plus world map and minimap pins. No TomTom needed; Questie's spawn data is used if you have it.
+- Warns when the beast lives in another zone, with "Remind me in <zone>" on the pop-up and a snooze button on every guide step.
+- Data from Petopia Forever: 32 pet skills, 155 ranks, 455 beasts that teach them.
+- Fixes since the betas: getting an old pet out of the stable no longer counts as taming, and releasing your pet completes the stable step.
+
 ## 0.1.0-beta2 (2026-12-02)
 
 - A cleaner look: soft dark panels with a thin gold accent, the game's title font, step progress bars, and a beast list in tidy columns.

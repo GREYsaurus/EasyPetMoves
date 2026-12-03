@@ -6,6 +6,7 @@ Newest first. One section per version, headed `## <version> (<date>)`, with plai
 
 - A cleaner look: soft dark panels with a thin gold accent, the game's title font, step progress bars, and a beast list in tidy columns.
 - The "New pet skill" pop-up opens where you keep the guide, and both remember that spot.
+- Releasing your pet now completes the "Stable your current pet" step, same as stabling it.
 - The guide always comes back after a /reload, even if something goes wrong with the arrow.
 
 ## 0.1.0-beta1 (2026-12-02)

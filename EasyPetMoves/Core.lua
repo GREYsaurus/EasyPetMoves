@@ -747,7 +747,7 @@ local function Enter()
     if not g then return end
     local id = g.steps[g.step]
     if id == "stable" then
-        g.stableSeen = nil
+        g.stableSeen, g.released = nil, nil
     elseif id == "pick" then
         if not G.Beast() then
             local list = ns.BeastsFor(g.ability, g.rank)
@@ -843,7 +843,7 @@ function G.Poll()
     if not g then return end
     local id = g.steps[g.step]
     if id == "stable" then
-        if not Safe(UnitExists, "pet") and g.stableSeen then Complete("stable") end
+        if not Safe(UnitExists, "pet") and (g.stableSeen or g.released) then Complete("stable") end
     elseif id == "travel" then
         local pet = ns.PetInfo()
         if pet then
@@ -911,7 +911,7 @@ function G.Describe(id)
         local where = s and string.format(L["The arrow points to %s."], s.name or L["a stable master you've used"])
             or L["I don't know a stable master in this zone yet: look for one beside an inn. I'll remember every stable master you open."]
         return L["Stable your current pet"],
-            L["You need an empty pet slot to tame the beast. Talk to a stable master and put your pet away."]
+            L["You need an empty pet slot to tame the beast. Talk to a stable master and put your pet away, or release it if you don't want to keep it."]
             .. " " .. where .. "\n" .. L["Forever allows 3 pets: 1 with you and 2 in the stable, so keep one stable slot free."]
     elseif id == "pick" then
         return L["Pick a beast to tame"],
@@ -966,6 +966,21 @@ ns.On("PET_STABLE_SHOW", function()
     local g = State()
     if g then g.stableSeen = true end
 end)
+-- Releasing the pet (the stable's Release button or the pet frame's menu) also frees the slot.
+-- Both end in C_PetInfo.PetAbandon (older clients: PetAbandon). A post-hook only listens: it
+-- runs after Blizzard's call and changes nothing, so it can't taint it.
+local function OnRelease()
+    local g = State()
+    if g and g.steps[g.step] == "stable" then
+        g.released = true
+        ns.Debug("pet released")
+        ns.After(0.5, G.Poll)
+    end
+end
+if hooksecurefunc then
+    if C_PetInfo and C_PetInfo.PetAbandon then hooksecurefunc(C_PetInfo, "PetAbandon", OnRelease) end
+    if PetAbandon then hooksecurefunc("PetAbandon", OnRelease) end
+end
 ns.On("PET_STABLE_UPDATE", function() ns.After(0.3, G.Poll) end)
 ns.On("PET_STABLE_CLOSED", function() ns.After(0.3, G.Poll) end)
 ns.On("PET_BAR_UPDATE", function() G.Poll() end)

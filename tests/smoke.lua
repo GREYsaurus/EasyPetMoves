@@ -98,7 +98,11 @@ ERR_LEARN_SPELL_S = "You have learned a new spell: %s."
 ERR_LEARN_ABILITY_S = "You have learned a new ability: %s."
 ERR_PET_LEARN_SPELL_S = "Your pet has learned a new spell: %s."
 
-function hooksecurefunc() end
+W.hooks = {}
+function hooksecurefunc(a, b, c)
+    if type(a) == "table" then W.hooks[b] = c else W.hooks[a] = b end
+end
+C_PetInfo = { PetAbandon = function() end }
 function PlaySound() end
 function GetTime() return W.time end
 function time() return 1700000000 + W.time end
@@ -383,6 +387,19 @@ for _, cmd in ipairs({ "", "list", "toggle", "toggle", "check", "start bite", "g
     check(ok, "/epm " .. cmd .. ": " .. tostring(err))
     RunTimers()
 end
+-- releasing the pet also completes the stable step (no stable master visited)
+ns.Guide.Stop(true)
+W.pet = { name = "Snips", level = 12, family = "Crab", guid = "Pet-0-1-2-3-3106-0C" }
+ns.Guide.Start("Furious Howl", 1)
+check(ns.Guide.StepId() == "stable", "release test: starts at the stable step")
+check(type(W.hooks.PetAbandon) == "function", "listens for C_PetInfo.PetAbandon")
+W.pet = nil
+Fire("UNIT_PET", "player"); RunTimers()
+check(ns.Guide.StepId() == "stable", "a dismissed pet alone doesn't complete the stable step")
+W.hooks.PetAbandon(); RunTimers()
+check(ns.Guide.StepId() == "pick", "releasing the pet completes the stable step")
+ns.Guide.Stop(true)
+
 -- trainer-skill guide and the "use current pet" path
 ns.Guide.Start("Growl", 3)
 check(ns.char.guide == nil or ns.Guide.StepId() == "trainer" or ns.Guide.StepId() == "teach", "trainer guide starts")

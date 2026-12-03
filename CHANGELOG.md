@@ -2,12 +2,17 @@
 
 Newest first. One section per version, headed `## <version> (<date>)`, with plain bullets written for players. The newest section is what the Discord release post quotes.
 
-## 0.1.0-beta2 (unreleased)
+## 0.1.0-beta2 (2026-12-02)
 
 - A cleaner look: soft dark panels with a thin gold accent, the game's title font, step progress bars, and a beast list in tidy columns.
 - The "New pet skill" pop-up opens where you keep the guide, and both remember that spot.
 - Releasing your pet now completes the "Stable your current pet" step, same as stabling it.
 - The guide always comes back after a /reload, even if something goes wrong with the arrow.
+- Fixed: taking your old pet out of the stable no longer counts as taming the beast. The "Go and tame it" step now waits for a pet tamed from one of the beasts that teach the skill.
+- The guide's caption no longer runs into the step bars with long skill names.
+- Warns when no beast for the skill lives in your zone ("None in Durotar. They're in Mulgore.").
+- "Remind me in <zone>" on the pop-up: quiet about that skill until you get there, then it's announced again.
+- The guide has a snooze button on every step: "Remind me in <zone>" when the beast is elsewhere (the guide comes back, with your progress, when you arrive), otherwise "Remind me later" (15 minutes). /epm guide brings it back sooner.
 
 ## 0.1.0-beta1 (2026-12-02)
 

@@ -398,7 +398,86 @@ Fire("UNIT_PET", "player"); RunTimers()
 check(ns.Guide.StepId() == "stable", "a dismissed pet alone doesn't complete the stable step")
 W.hooks.PetAbandon(); RunTimers()
 check(ns.Guide.StepId() == "pick", "releasing the pet completes the stable step")
+-- getting a pet back from the stable is not "tamed it"
+ns.Guide.Next()
+check(ns.Guide.StepId() == "travel", "travel after pick")
+W.pet = { name = "Snips", level = 12, family = "Crab", guid = "Pet-0-1-2-3-3106-0C" }
+Fire("UNIT_PET", "player"); RunTimers()
+check(ns.Guide.StepId() == "travel", "the pet you had before doesn't complete travel")
+W.pet = { name = "Pinchy", level = 12, family = "Crab", guid = "Pet-0-1-2-3-3106-0D" }
+Fire("UNIT_PET", "player"); RunTimers()
+check(ns.Guide.StepId() == "travel", "an old stabled pet that doesn't teach it doesn't complete travel")
+W.pet = { name = "Worg", level = 10, family = "Wolf", guid = "Pet-0-1-2-3-1765-0E" }
+Fire("UNIT_PET", "player"); RunTimers()
+check(ns.Guide.StepId() == "learn", "taming a beast that teaches it completes travel")
+W.pet = nil
 ns.Guide.Stop(true)
+
+-- "not in this zone": warning, "Remind me in <zone>" in the pop-up, announced on arrival
+check(ns.ZoneList({ "A" }) == "A" and ns.ZoneList({ "A", "B" }) == "A or B"
+    and ns.ZoneList({ "A", "B", "C", "D", "E" }) == "A, B, C or 2 more", "zone lists read naturally")
+local far, farZones
+for _, c in ipairs(ns.Candidates()) do
+    local zones, here = ns.SkillZones(c.ability, c.rank)
+    if not here and #zones > 0 and D.abilities[c.ability].source == "tame" then far, farZones = c, zones; break end
+end
+check(far ~= nil, "a skill taught only outside Silverpine at 16")
+if far then
+    ns.UI.ShowPopup(far, 0)
+    check(EasyPetMovesPopup.warn.text:find("None in Silverpine Forest"), "pop-up warns: " .. tostring(EasyPetMovesPopup.warn.text))
+    check(EasyPetMovesPopup.there.shown, "pop-up has Remind me there")
+    EasyPetMovesPopup.there.scripts.OnClick(EasyPetMovesPopup.there)
+    check(not EasyPetMovesPopup.shown, "Remind me there closes the pop-up")
+    check(ns.char.waiting[far.ability] and ns.char.waiting[far.ability].rank == far.rank, "waiting saved")
+    Fire("ZONE_CHANGED_NEW_AREA"); RunTimers()
+    check(not (EasyPetMovesPopup.shown and EasyPetMovesPopup.cand.ability == far.ability), "quiet while elsewhere")
+    EasyPetMovesPopup.handled = true; EasyPetMovesPopup:Hide()
+    local oldZone = W.zone
+    W.zone = farZones[1]
+    Fire("ZONE_CHANGED_NEW_AREA"); RunTimers()
+    check(EasyPetMovesPopup.shown and EasyPetMovesPopup.cand.ability == far.ability, "announced on arriving in " .. farZones[1])
+    check(EasyPetMovesPopup.cand.arrived == farZones[1], "pop-up says you've arrived")
+    check(ns.char.waiting[far.ability] == nil, "waiting cleared on arrival")
+    check(not EasyPetMovesPopup.there.shown, "no Remind me there once you're in the zone")
+    EasyPetMovesPopup.handled = true; EasyPetMovesPopup:Hide()
+
+    -- the guide: warning on pick/travel, snooze to the zone, back when you arrive
+    W.zone = oldZone
+    W.pet = nil
+    ns.Guide.Start(far.ability, far.rank)
+    check(ns.Guide.StepId() == "pick", "far guide starts at pick")
+    local warn, zones = ns.Guide.ZoneWarning()
+    check(warn and warn:find("None in Silverpine Forest"), "guide warns on pick: " .. tostring(warn))
+    ns.UI.RefreshGuide()
+    check(EasyPetMovesGuide.snooze.label.text:find("^Remind me"), "guide snooze button: " .. tostring(EasyPetMovesGuide.snooze.label.text))
+    ns.Guide.Next()
+    check(ns.Guide.StepId() == "travel", "far guide travel")
+    warn, zones = ns.Guide.ZoneWarning()
+    check(warn and warn:find("Not in Silverpine Forest") and #zones == 1, "guide warns on travel")
+    EasyPetMovesGuide.snooze.scripts.OnClick(EasyPetMovesGuide.snooze); RunTimers()
+    check(ns.Guide.Paused() and ns.Guide.StepId() == "travel", "snoozed, progress kept")
+    check(not EasyPetMovesGuide.shown, "guide hidden while snoozed")
+    check(ns.Nav.target == nil, "no arrow while snoozed")
+    ns.Guide.Resume(); RunTimers()
+    check(not EasyPetMovesGuide.shown, "a /reload keeps it snoozed")
+    W.zone = zones[1]
+    Fire("ZONE_CHANGED_NEW_AREA"); RunTimers()
+    check(not ns.Guide.Paused() and EasyPetMovesGuide.shown, "guide comes back in " .. zones[1])
+    check(ns.Guide.ZoneWarning() == nil, "no warning once there")
+    check(EasyPetMovesGuide.snooze.label.text == "Remind me later", "snooze is Remind me later in the zone")
+    -- timed snooze on a step with nothing to travel to
+    EasyPetMovesGuide.snooze.scripts.OnClick(EasyPetMovesGuide.snooze)
+    check(ns.Guide.Paused() and ns.char.guide.paused.untilTime, "timed snooze")
+    W.time = W.time + 15 * 60 + 2
+    RunTimers()
+    check(not ns.Guide.Paused() and EasyPetMovesGuide.shown, "back after 15 minutes")
+    -- /epm guide brings a snoozed guide back at once
+    EasyPetMovesGuide.snooze.scripts.OnClick(EasyPetMovesGuide.snooze)
+    SlashCmdList["EASYPETMOVES"]("guide"); RunTimers()
+    check(not ns.Guide.Paused() and EasyPetMovesGuide.shown, "/epm guide unsnoozes")
+    ns.Guide.Stop(true)
+    W.zone = oldZone
+end
 
 -- trainer-skill guide and the "use current pet" path
 ns.Guide.Start("Growl", 3)

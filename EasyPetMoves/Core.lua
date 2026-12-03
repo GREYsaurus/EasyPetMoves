@@ -153,6 +153,7 @@ local function InitDB()
     char.name = UnitName("player")
     char.known = char.known or {}          -- [ability] = highest rank you (the hunter) know
     char.dismissed = char.dismissed or {}  -- [ability] = rank dismissed up to
+    char.waiting = char.waiting or {}      -- [ability] = { rank, zones, beastId }: "Remind me in <zone>"
     ns.char = char
 end
 
@@ -252,11 +253,26 @@ function ns.PlayerZoneName()
     return z
 end
 
-function ns.BeastInZone(beast)
+function ns.InZone(zone)
     local z = ns.PlayerZoneName()
-    if z and z == beast.zone then return true end
+    if z and z == zone then return true end
     local zm = ns.PlayerZoneMap()
-    return zm ~= nil and zm == ns.ZoneMapID(beast.zone)
+    return zm ~= nil and zm == ns.ZoneMapID(zone)
+end
+
+function ns.BeastInZone(beast)
+    return ns.InZone(beast.zone)
+end
+
+-- "Mulgore", "Mulgore or The Barrens", "Mulgore, The Barrens or Ashenvale", "..., +2 more"
+function ns.ZoneList(zones)
+    local n = #zones
+    if n == 0 then return "?" end
+    if n == 1 then return zones[1] end
+    if n <= 3 then
+        return table.concat(zones, ", ", 1, n - 1) .. L[" or "] .. zones[n]
+    end
+    return table.concat(zones, ", ", 1, 3) .. string.format(L[" or %d more"], n - 3)
 end
 
 -- NPC id of a unit, from its GUID ("Creature-0-...-<npcId>-<spawn>").
@@ -500,6 +516,7 @@ function ns.PetInfo()
         level = Safe(UnitLevel, "pet"),
         family = family,
         guid = Safe(UnitGUID, "pet"),
+        npcId = ns.NpcId("pet"),   -- the beast it was tamed from ("Pet-0-...-<npcId>-...")
         skills = {},
     }
     local SB = C_SpellBook
@@ -603,6 +620,39 @@ function ns.BeastsFor(ability, rank)
     return out, tooHigh, inZone
 end
 
+-- Zones with a beast for this rank you can tame now (in BeastsFor order), and whether one is
+-- in your zone. Trainer skills and ranks with no usable beast give an empty list.
+function ns.SkillZones(ability, rank)
+    local beasts, _, inZone = ns.BeastsFor(ability, rank)
+    local zones, seen, here = {}, {}, false
+    for _, b in ipairs(beasts) do
+        if inZone[b] == 1 then here = true end
+        if b.zone and not seen[b.zone] then
+            seen[b.zone] = true
+            zones[#zones + 1] = b.zone
+        end
+    end
+    return zones, here
+end
+
+-- "Remind me in <zone>": stay quiet about this skill until you're in a zone where it's taught.
+-- beastId (optional) is the beast you had picked in the guide, picked again when you start.
+function ns.RemindInZone(ability, rank, zones, beastId)
+    zones = zones or ns.SkillZones(ability, rank)
+    if #zones == 0 then return false end
+    ns.char.waiting[ability] = { rank = rank, zones = zones, beastId = beastId }
+    ns.Print(string.format(L["I'll remind you about %s when you're in %s."],
+        ability .. " " .. string.format(L["Rank %d"], rank), ns.ZoneList(zones)))
+    return true
+end
+
+local function InAnyZone(zones)
+    for _, z in ipairs(zones or {}) do
+        if ns.InZone(z) then return true end
+    end
+    return false
+end
+
 -- Everything you could learn now and don't know yet, most relevant first.
 function ns.Candidates()
     local level = ns.PlayerLevel()
@@ -647,6 +697,7 @@ end
 
 function ns.Dismiss(ability, rank)
     ns.char.dismissed[ability] = rank
+    ns.char.waiting[ability] = nil
 end
 
 -- reason: "login" | "level" | "zone" | "subzone" | "guide" | "manual"
@@ -665,12 +716,32 @@ function ns.Check(reason)
     local zoneOnly = reason == "zone" or reason == "subzone"
     local zone = ns.PlayerZoneName() or "?"
     local now = GetTime and GetTime() or 0
+
+    -- "Remind me in <zone>": you've arrived. This wins over "Remind me later".
+    local waiting = ns.char.waiting
+    for _, c in ipairs(list) do
+        local w = waiting[c.ability]
+        if w and (w.rank or 0) < c.rank then
+            waiting[c.ability] = nil   -- a higher rank is out now: that's a new announcement
+        elseif w and reason ~= "manual" and InAnyZone(w.zones) then
+            waiting[c.ability] = nil
+            c.beastId = w.beastId
+            c.arrived = zone
+            local key = c.ability .. ":" .. c.rank
+            shown[key], shown[key .. "@" .. zone] = true, true
+            ns.RunOOC(function()
+                if ns.UI and ns.UI.ShowPopup then ns.UI.ShowPopup(c, #list - 1) end
+            end)
+            return
+        end
+    end
+
     if now < quietUntil and reason ~= "manual" then return end   -- "Remind me later" is still running
     for _, c in ipairs(list) do
         local key = c.ability .. ":" .. c.rank
         local skey = zoneOnly and (key .. "@" .. zone) or key
         local ok = reason == "manual"
-            or ((not zoneOnly or c.inZone) and not shown[skey] and (snoozeUntil[key] or 0) <= now)
+            or (not waiting[c.ability] and (not zoneOnly or c.inZone) and not shown[skey] and (snoozeUntil[key] or 0) <= now)
         if ok then
             shown[skey] = true
             shown[key] = true
@@ -723,7 +794,9 @@ local function Aim()
     local g = State()
     if not g or not ns.Nav then return end
     local id = g.steps[g.step]
-    if id == "stable" then
+    if g.paused then
+        ns.Nav.Clear(true)
+    elseif id == "stable" then
         local s = ns.NearestSpot(D.stableMasters, ns.db.stables)
         if s then ns.Nav.Set(s.map, s.x, s.y, s.name or L["Stable master"], { keep = true }) else ns.Nav.Clear(true) end
     elseif id == "trainer" then
@@ -742,10 +815,44 @@ local function Aim()
     end
 end
 
+G.Aim = Aim
+
+-- Pets you already had while the guide ran (by GUID), so taking one out of the stable later
+-- isn't mistaken for the beast you just tamed.
+local function RememberPet(g)
+    local key = Safe(UnitExists, "pet") and (Safe(UnitGUID, "pet") or Safe(UnitName, "pet"))
+    if key then
+        g.oldPets = g.oldPets or {}
+        g.oldPets[key] = true
+    end
+end
+
+local function OldPet(g, key)
+    g.oldPets = g.oldPets or {}
+    if g.petGuid and g.petGuid == key then return true end   -- saved by older versions
+    return g.oldPets[key] == true
+end
+
+-- Does a pet tamed from this NPC teach the guide's rank? nil when the NPC isn't known.
+function G.Teaches(npcId)
+    local g = State()
+    local r = g and D.abilities[g.ability] and D.abilities[g.ability].ranks[g.rank]
+    if not r or type(npcId) ~= "number" then return nil end
+    for _, b in ipairs(r.beasts) do
+        if b.id == npcId then return true end
+    end
+    return false
+end
+
 local function Enter()
     local g = State()
     if not g then return end
     local id = g.steps[g.step]
+    if g.paused then
+        -- a step moved on (by you or by itself): you're playing it, so bring the guide back
+        g.paused = nil
+        if ns.UI and ns.UI.ShowGuide then ns.RunOOC(function() ns.UI.ShowGuide(true) end) end
+    end
     if id == "stable" then
         g.stableSeen, g.released = nil, nil
     elseif id == "pick" then
@@ -754,8 +861,7 @@ local function Enter()
             g.beastId = list[1] and list[1].id or nil
         end
     elseif id == "travel" then
-        local pet = ns.PetInfo()
-        g.petGuid = pet and (pet.guid or pet.name) or false
+        RememberPet(g)
     end
     Aim()
     Refresh()
@@ -807,9 +913,10 @@ local function Complete(id)
 end
 
 -- mode "pet": skip the taming steps and go straight to teaching the current pet.
-function G.Start(ability, rank, mode)
+function G.Start(ability, rank, mode, beastId)
     local ab = D.abilities[ability]
     if not ab or not ab.ranks[rank] then return end
+    ns.char.waiting[ability] = nil
     local steps = {}
     local known = ns.KnownRank(ability) >= rank
     if known or mode == "pet" then
@@ -824,9 +931,76 @@ function G.Start(ability, rank, mode)
         steps[#steps + 1] = "learn"
         steps[#steps + 1] = "teach"
     end
-    ns.char.guide = { ability = ability, rank = rank, steps = steps, step = 1, mode = mode }
+    ns.char.guide = { ability = ability, rank = rank, steps = steps, step = 1, mode = mode, beastId = beastId }
     Enter()
     if ns.UI and ns.UI.ShowGuide then ns.RunOOC(function() ns.UI.ShowGuide(true) end) end
+end
+
+-- On the pick and travel steps: a warning when the beast(s) aren't in your zone, and the zones
+-- "Remind me there" would wait for. nil when there's nothing to warn about.
+function G.ZoneWarning()
+    local g = State()
+    if not g then return nil end
+    local id = g.steps[g.step]
+    local here = ns.PlayerZoneName()
+    local b = G.Beast()
+    if id == "travel" or (id == "stable" and b) then
+        if not b or ns.BeastInZone(b) then return nil end
+        return string.format(L["Not in %s: this one is in %s."], here or L["this zone"], b.zone), { b.zone }
+    elseif id == "pick" or id == "stable" then
+        local zones, inZone = ns.SkillZones(g.ability, g.rank)
+        if inZone or #zones == 0 then return nil end
+        return string.format(L["None in %s. They're in %s."], here or L["this zone"], ns.ZoneList(zones)), zones
+    end
+    return nil
+end
+
+local SNOOZE = 15 * 60
+local function Now() return time and time() or (GetTime and GetTime() or 0) end
+
+-- The guide's snooze button: put the guide away without losing its progress. When the beast is
+-- in another zone it comes back when you get there; otherwise after 15 minutes.
+-- State: g.paused = { zones = {...} } or { untilTime = <time()> }.
+function G.Snooze()
+    local g = State()
+    if not g then return end
+    local _, zones = G.ZoneWarning()
+    if zones then
+        g.paused = { zones = zones }
+        ns.Print(string.format(L["Guide put away. It comes back when you're in %s (or /epm guide)."], ns.ZoneList(zones)))
+    else
+        g.paused = { untilTime = Now() + SNOOZE }
+        ns.Print(L["Guide put away for 15 minutes (or /epm guide)."])
+        ns.After(SNOOZE + 1, function() G.CheckPause() end)
+    end
+    if ns.Nav then ns.Nav.Clear(true) end
+    if ns.UI and ns.UI.HideGuide then ns.RunOOC(ns.UI.HideGuide) end
+end
+
+function G.Paused()
+    local g = State()
+    return g ~= nil and g.paused ~= nil
+end
+
+function G.Unpause(msg)
+    local g = State()
+    if not g or not g.paused then return end
+    g.paused = nil
+    if msg then ns.Print(msg) end
+    if ns.UI and ns.UI.ShowGuide then ns.RunOOC(function() ns.UI.ShowGuide(true) end) end
+    G.Aim()
+end
+
+-- Brings a snoozed guide back when you've reached the zone or the time is up.
+function G.CheckPause()
+    local g = State()
+    local p = g and g.paused
+    if not p then return end
+    if p.zones and InAnyZone(p.zones) then
+        G.Unpause(string.format(L["You're in %s: back to your %s guide."], ns.PlayerZoneName() or p.zones[1], g.ability))
+    elseif p.untilTime and Now() >= p.untilTime then
+        G.Unpause(string.format(L["Back to your %s guide."], g.ability))
+    end
 end
 
 function G.SelectBeast(beast)
@@ -843,15 +1017,25 @@ function G.Poll()
     if not g then return end
     local id = g.steps[g.step]
     if id == "stable" then
+        RememberPet(g)
         if not Safe(UnitExists, "pet") and (g.stableSeen or g.released) then Complete("stable") end
     elseif id == "travel" then
+        -- done when a pet you didn't have before shows up and it's one of the beasts that teach
+        -- this rank. Getting an old pet back from the stable doesn't count.
         local pet = ns.PetInfo()
-        if pet then
-            local now = pet.guid or pet.name
-            if g.petGuid == false or (now and now ~= g.petGuid) then Complete("travel") end
-        elseif g.petGuid then
-            g.petGuid = false   -- the old pet is gone (stabled or dismissed): any pet now is new
+        local key = pet and (pet.guid or pet.name)
+        if key and not OldPet(g, key) then
+            local teaches = G.Teaches(pet.npcId)
+            if teaches ~= false then
+                Complete("travel")
+            else
+                g.oldPets[key] = true
+                ns.Print(string.format(L["%s doesn't teach %s rank %d. Tame one of the beasts in the guide's list."],
+                    pet.name or L["That pet"], g.ability, g.rank))
+            end
         end
+    elseif id == "pick" then
+        RememberPet(g)
     elseif id == "learn" or id == "trainer" then
         if ns.KnownRank(g.ability) >= g.rank then Complete(id) end
     elseif id == "teach" then
@@ -891,6 +1075,16 @@ function G.Resume()
     local ab = D.abilities[g.ability]
     if not ab or not ab.ranks[g.rank] or type(g.steps) ~= "table" or not g.steps[g.step] then
         ns.char.guide = nil
+        return
+    end
+    if g.paused then
+        -- snoozed: stays away until its zone or time; a timed snooze outlives a /reload too
+        if g.paused.untilTime then
+            ns.After(math.max(1, g.paused.untilTime - Now() + 1), function() G.CheckPause() end)
+        end
+        Aim()
+        G.CheckPause()
+        G.Poll()
         return
     end
     -- panel first: if anything about the arrow goes wrong, the guide is still on screen
@@ -1015,11 +1209,12 @@ end)
 ns.On("ZONE_CHANGED_NEW_AREA", function()
     ns.After(2, function()
         Aim()
+        G.CheckPause()
         ns.Check("zone")
     end)
 end)
 
-local function Subzone() ns.After(1, function() ns.Check("subzone") end) end
+local function Subzone() ns.After(1, function() G.CheckPause(); ns.Check("subzone") end) end
 ns.On("ZONE_CHANGED", Subzone)
 ns.On("ZONE_CHANGED_INDOORS", Subzone)
 
@@ -1075,7 +1270,7 @@ local HELP = {
     "/epm list - pet skills you can learn now",
     "/epm check - show the announcement for the best one",
     "/epm start <skill> [rank] - start a guide (for example /epm start bite)",
-    "/epm guide - show or hide the guide panel",
+    "/epm guide - show or hide the guide panel (also brings back a snoozed guide)",
     "/epm next, /epm back, /epm stop - step through or stop the guide",
     "/epm clear - clear the waypoint and arrow",
     "/epm way <x> <y> - test waypoint on this map (0-100)",
@@ -1117,6 +1312,7 @@ local function Slash(msg)
         G.Start(ability, rank)
     elseif cmd == "guide" or cmd == "show" then
         if not G.Active() then return ns.Print(L["No guide is running. Try /epm list."]) end
+        if G.Paused() then return G.Unpause() end
         if ns.UI then ns.RunOOC(function() ns.UI.ShowGuide() end) end
     elseif cmd == "next" then
         G.Next()

@@ -15,6 +15,7 @@ local C = {
     caption = { 0.80, 0.68, 0.38 }, title = { 1, 0.96, 0.88 }, body = { 0.76, 0.78, 0.80 },
     muted = { 0.50, 0.53, 0.56 }, here = { 0.35, 0.90, 0.45 }, line = { 1, 1, 1, 0.07 },
 }
+local WARN = { 1, 0.62, 0.28 }   -- "not in this zone"
 local ICON = "Interface\\Icons\\Ability_Hunter_BeastTraining"
 
 ---------------------------------------------------------------------------------------------
@@ -232,9 +233,15 @@ local function CreatePopup()
     f.how:SetWordWrap(true)
     f.how:SetSpacing(2)
 
+    -- "None in Durotar. They're in Mulgore." (only when nothing teaches it here)
+    f.warn = FS(f, 12, WARN)
+    f.warn:SetPoint("TOPLEFT", f.how, "BOTTOMLEFT", 0, -4)
+    f.warn:SetPoint("RIGHT", -PAD, 0)
+    f.warn:SetWordWrap(true)
+
     -- the verdict, with a thin bar in its colour on the left
     f.pet = FS(f, 12, C.title)
-    f.pet:SetPoint("TOPLEFT", f.how, "BOTTOMLEFT", 8, -8)
+    f.pet:SetPoint("TOPLEFT", f.warn, "BOTTOMLEFT", 8, -8)
     f.pet:SetPoint("RIGHT", -PAD, 0)
     f.pet:SetWordWrap(true)
     f.pet:SetSpacing(2)
@@ -251,7 +258,7 @@ local function CreatePopup()
         local c = f.cand
         f.handled = true
         f:Hide()
-        ns.Guide.Start(c.ability, c.rank)
+        ns.Guide.Start(c.ability, c.rank, nil, c.beastId)
     end, true)
     f.skip = Button(f, L["Skip guide, use current pet"], 250, function()
         local c = f.cand
@@ -264,6 +271,14 @@ local function CreatePopup()
         f:Hide()   -- OnHide snoozes
     end)
     f.later.tip = L["Asks again in 15 minutes, or when you level up or change zone."]
+    f.there = Button(f, L["Remind me there"], 120, function()
+        local c = f.cand
+        if ns.RemindInZone(c.ability, c.rank, f.zones) then
+            f.handled = true
+            f:Hide()
+        end
+    end)
+    f.there.tip = L["Stay quiet about this skill until you're in a zone where a beast teaches it."]
     f.dismiss = Button(f, L["Dismiss this skill"], 126, function()
         local c = f.cand
         f.handled = true
@@ -297,9 +312,22 @@ function UI.ShowPopup(cand, others)
     local tp = r.tp > 0 and string.format(L["  ·  %d training points"], r.tp) or ""
     f.effect:SetText(string.format(L["%s  ·  pet level %d"], r.effect or "", r.level) .. tp)
 
+    f.zones = nil
+    f.warn:SetText("")
+    if cand.arrived then
+        f.warn:SetText(string.format(L["You're in %s now, as you asked."], cand.arrived))
+        f.warn:SetTextColor(C.here[1], C.here[2], C.here[3])
+    end
     if ab.source == "trainer" then
         f.how:SetText(L["Taught by pet trainers."])
     else
+        local zones, here = ns.SkillZones(cand.ability, cand.rank)
+        if not here and #zones > 0 then
+            f.zones = zones
+            f.warn:SetText(string.format(L["None in %s. They're in %s."], ns.PlayerZoneName() or L["this zone"], ns.ZoneList(zones)))
+            f.warn:SetTextColor(WARN[1], WARN[2], WARN[3])
+            f.there:SetLabel(#zones == 1 and string.format(L["Remind me in %s"], zones[1]) or L["Remind me there"])
+        end
         local beasts, tooHigh, inZone = ns.BeastsFor(cand.ability, cand.rank)
         local parts = {}
         for i = 1, math.min(1, #beasts) do
@@ -323,16 +351,31 @@ function UI.ShowPopup(cand, others)
     f.more:SetText(others and others > 0 and string.format(L["+%d more: /epm list"], others) or "")
 
     -- layout: buttons in the footer, the optional "skip" link just above the hairline
-    f.skip:SetShown(status == "can")
+    local showSkip, showThere = status == "can", f.zones ~= nil
+    f.skip:SetShown(showSkip)
+    f.there:SetShown(showThere)
+    local hasWarn = (f.warn:GetText() or "") ~= ""
+    local warnH = hasWarn and (4 + f.warn:GetStringHeight()) or 0
+    f.warn:SetShown(hasWarn)
+    f.pet:ClearAllPoints()
+    f.pet:SetPoint("TOPLEFT", hasWarn and f.warn or f.how, "BOTTOMLEFT", 8, -8)
+    f.pet:SetPoint("RIGHT", -PAD, 0)
     local textH = f.head:GetStringHeight() + 3 + f.effect:GetStringHeight() + 8 + f.how:GetStringHeight()
-        + 8 + f.pet:GetStringHeight() + (others and others > 0 and (7 + f.more:GetStringHeight()) or 0)
-    local skipH = (status == "can") and 22 or 0
+        + warnH + 8 + f.pet:GetStringHeight() + (others and others > 0 and (7 + f.more:GetStringHeight()) or 0)
+    local skipH = (showSkip or showThere) and 22 or 0
     f:SetHeight(HEADER_H + 2 + textH + 10 + skipH + 32)
-    f.start:ClearAllPoints(); f.later:ClearAllPoints(); f.dismiss:ClearAllPoints(); f.skip:ClearAllPoints()
+    f.start:ClearAllPoints(); f.later:ClearAllPoints(); f.dismiss:ClearAllPoints()
+    f.skip:ClearAllPoints(); f.there:ClearAllPoints()
     f.start:SetPoint("BOTTOMLEFT", PAD - 5, 6)
     f.later:SetPoint("LEFT", f.start, "RIGHT", 6, 0)
     f.dismiss:SetPoint("LEFT", f.later, "RIGHT", 6, 0)
-    f.skip:SetPoint("BOTTOMLEFT", PAD - 5, 34)
+    -- the row above the hairline: "Remind me in <zone>", then "Skip guide"
+    f.there:SetPoint("BOTTOMLEFT", PAD - 5, 34)
+    if showThere then
+        f.skip:SetPoint("LEFT", f.there, "RIGHT", 8, 0)
+    else
+        f.skip:SetPoint("BOTTOMLEFT", PAD - 5, 34)
+    end
 
     f:Show()
     f:Raise()
@@ -390,8 +433,13 @@ local function CreateGuide()
     f.body:SetWordWrap(true)
     f.body:SetSpacing(2)
 
+    f.warn = FS(f, 12, WARN)
+    f.warn:SetPoint("TOPLEFT", f.body, "BOTTOMLEFT", 0, -5)
+    f.warn:SetPoint("RIGHT", -PAD, 0)
+    f.warn:SetWordWrap(true)
+
     f.list = CreateFrame("Frame", nil, f)
-    f.list:SetPoint("TOPLEFT", f.body, "BOTTOMLEFT", -5, -10)
+    f.list:SetPoint("TOPLEFT", f.warn, "BOTTOMLEFT", -5, -10)
     f.list:SetPoint("RIGHT", -6, 0)
     f.list:SetHeight(ROWS * ROW_H)
     f.list:EnableMouseWheel(true)
@@ -455,6 +503,9 @@ local function CreateGuide()
     f.next = Button(f, L["Next"], 90, function() ns.Guide.Next() end, true)
     f.next:SetPoint("BOTTOMRIGHT", -(PAD - 5), 6)
     f.next.tip = L["Steps complete by themselves when I can tell. Next is the manual way."]
+    -- snooze, on every step: "Remind me in <zone>" when the beast is elsewhere, else "Remind me later"
+    f.snooze = Button(f, L["Remind me later"], 110, function() ns.Guide.Snooze() end)
+    f.snooze:SetPoint("BOTTOMLEFT", PAD - 5, 34)
     return f
 end
 
@@ -480,11 +531,20 @@ local function SetPips(f, n, cur)
             end
         end
     end
+    -- the caption stops short of the bars (a long skill name is cut with "..." instead)
+    local t = f.titleText
+    t:ClearAllPoints()
+    t:SetPoint("LEFT", f.bar, "LEFT", PAD + 19, 0)
+    if n > 0 and f.pips[1] then
+        t:SetPoint("RIGHT", f.pips[1], "LEFT", -8, 0)
+    else
+        t:SetPoint("RIGHT", f.close, "LEFT", -8, 0)
+    end
 end
 
 function UI.ShowGuide(force)
     guide = guide or CreateGuide()
-    if not ns.Guide.Active() then
+    if not ns.Guide.Active() or ns.Guide.Paused() then
         guide:Hide()
         return
     end
@@ -492,15 +552,19 @@ function UI.ShowGuide(force)
     UI.RefreshGuide()
 end
 
+function UI.HideGuide()
+    if guide then guide:Hide() end
+end
+
 function UI.RefreshGuide()
     if not guide then
-        if not ns.Guide.Active() then return end
+        if not ns.Guide.Active() or ns.Guide.Paused() then return end
         guide = CreateGuide()
         guide:Show()
     end
     local f = guide
     local g = ns.char and ns.char.guide
-    if not g then
+    if not g or g.paused then
         f:Hide()
         return
     end
@@ -510,6 +574,21 @@ function UI.RefreshGuide()
     SetPips(f, #g.steps, g.step)
     f.step:SetText(title)
     f.body:SetText(body)
+
+    local warning, zones = ns.Guide.ZoneWarning()
+    f.warn:SetText(warning or "")
+    local warnH = warning and (5 + f.warn:GetStringHeight()) or 0
+    f.warn:SetShown(warning ~= nil)
+    f.list:ClearAllPoints()
+    f.list:SetPoint("TOPLEFT", warning and f.warn or f.body, "BOTTOMLEFT", -5, -10)
+    f.list:SetPoint("RIGHT", -6, 0)
+    if zones then
+        f.snooze:SetLabel(#zones == 1 and string.format(L["Remind me in %s"], zones[1]) or L["Remind me there"])
+        f.snooze.tip = string.format(L["Put the guide away, keeping your progress. It comes back when you're in %s."], ns.ZoneList(zones))
+    else
+        f.snooze:SetLabel(L["Remind me later"])
+        f.snooze.tip = L["Put the guide away for 15 minutes, keeping your progress. /epm guide brings it back sooner."]
+    end
 
     local showList = id == "pick" or id == "travel"
     local listH = 0
@@ -554,7 +633,7 @@ function UI.RefreshGuide()
     f.stop:ClearAllPoints()
     if g.step > 1 then f.stop:SetPoint("LEFT", f.back, "RIGHT", 4, 0) else f.stop:SetPoint("BOTTOMLEFT", PAD - 5, 6) end
     f.next:SetLabel(g.step >= #g.steps and L["Done"] or L["Next"])
-    f:SetHeight(HEADER_H + 2 + f.step:GetStringHeight() + 5 + f.body:GetStringHeight() + listH + 12 + 32)
+    f:SetHeight(HEADER_H + 2 + f.step:GetStringHeight() + 5 + f.body:GetStringHeight() + warnH + listH + 12 + 22 + 32)
 end
 
 ---------------------------------------------------------------------------------------------

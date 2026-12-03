@@ -2,7 +2,7 @@
 
 Newest first. One section per version, headed `## <version> (<date>)`, with plain bullets written for players. The newest section is what the Discord release post quotes.
 
-## 0.1.0-beta1 (unreleased)
+## 0.1.0-beta1 (2026-12-02)
 
 - Small, plain windows: a dark panel, text and text-only buttons.
 - First beta for WoW Forever (interface 16001).

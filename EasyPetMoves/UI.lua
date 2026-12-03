@@ -97,6 +97,26 @@ local windows = {}   -- key -> { frame, default point }
 local HEADER_H = 24  -- caption row; content starts below it
 local PAD = 11       -- left/right text margin
 
+-- Positions are kept by the top-left corner, so a window that changes height grows downward
+-- instead of shifting. Several windows can share one key: the pop-up uses the guide's spot.
+local function SavePos(f, key)
+    local l, t = f:GetLeft(), f:GetTop()
+    if type(l) ~= "number" or type(t) ~= "number" then return end
+    ns.db.pos[key] = { "TOPLEFT", "BOTTOMLEFT", l, t }
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t)
+end
+
+local function ApplyPos(f, key, dPoint, dx, dy)
+    f:ClearAllPoints()
+    local p = ns.db.pos[key]
+    if type(p) == "table" and p[1] then
+        f:SetPoint(p[1], UIParent, p[2] or p[1], p[3] or 0, p[4] or 0)
+    else
+        f:SetPoint(dPoint, UIParent, dPoint, dx, dy)
+    end
+end
+
 local function Window(name, key, width, height, title, dPoint, dx, dy)
     local f = CreateFrame("Frame", name, UIParent)
     f:SetSize(width, height)
@@ -108,8 +128,14 @@ local function Window(name, key, width, height, title, dPoint, dx, dy)
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        local point, _, rel, x, y = self:GetPoint(1)
-        ns.db.pos[key] = { point, rel, x, y }
+        SavePos(self, key)
+    end)
+    -- every time it opens, go to the latest saved spot (another window may have moved it),
+    -- and turn an older centre/side anchor into a top-left one
+    f:HookScript("OnShow", function(self)
+        ApplyPos(self, key, dPoint, dx, dy)
+        local p = ns.db.pos[key]
+        if type(p) == "table" and p[1] ~= "TOPLEFT" then SavePos(self, key) end
     end)
 
     -- panel: a soft top-to-bottom gradient, hairline border, gold accent fading out to the right
@@ -163,21 +189,16 @@ local function Window(name, key, width, height, title, dPoint, dx, dy)
     f.footLine:SetPoint("BOTTOMLEFT", PAD, 30)
     f.footLine:SetPoint("BOTTOMRIGHT", -PAD, 30)
 
-    windows[key] = { frame = f, point = dPoint, x = dx, y = dy }
-    local p = ns.db.pos[key]
-    if type(p) == "table" and p[1] then
-        f:SetPoint(p[1], UIParent, p[2] or p[1], p[3] or 0, p[4] or 0)
-    else
-        f:SetPoint(dPoint, UIParent, dPoint, dx, dy)
-    end
+    windows[name] = { frame = f, key = key, point = dPoint, x = dx, y = dy }
+    ApplyPos(f, key, dPoint, dx, dy)
     f:Hide()
     return f
 end
 
 function UI.ResetPositions()
     for _, w in pairs(windows) do
-        w.frame:ClearAllPoints()
-        w.frame:SetPoint(w.point, UIParent, w.point, w.x, w.y)
+        ns.db.pos[w.key] = nil
+        ApplyPos(w.frame, w.key, w.point, w.x, w.y)
     end
 end
 
@@ -193,7 +214,8 @@ local VERDICT_COLOR = {
 }
 
 local function CreatePopup()
-    local f = Window("EasyPetMovesPopup", "popup", 330, 150, L["New pet skill"], "TOP", 0, -150)
+    -- shares the guide's spot (and its default), so it opens where you keep the guide
+    local f = Window("EasyPetMovesPopup", "guide", 330, 150, L["New pet skill"], "RIGHT", -60, 60)
 
     f.head = FS(f, 15, C.title, "LEFT", HEAD)
     f.head:SetPoint("TOPLEFT", PAD, -HEADER_H - 2)

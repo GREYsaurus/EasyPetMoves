@@ -56,7 +56,7 @@ Skills, ranks and beasts come from Petopia Forever (32 skills, 155 ranks, 455 be
 ### Notes
 - Hunters only. On your other characters it stays completely hidden.
 - Open Beast Training once (spellbook, General tab) so the addon can read which pet skills you already know.
-- **This is a beta.** In the CurseForge app, right-click the addon > Release Type > Beta to get updates.
+- **Want to test new features early?** In the CurseForge app, right-click the addon > Release Type > Beta.
 - Petopia's Forever data is still being corrected; anything that looks wrong is flagged in the guide.
 - **Discord:** [discord.gg/2e2tkJx5k5](https://discord.gg/2e2tkJx5k5) is the main place for bug reports, ideas, questions and release notes. For a bug, post in #bug-reports with the Easy Pet Moves tag, the skill and beast, and the lines `/epm debug` prints. A comment here or a [GitHub issue](https://github.com/GREYsaurus/EasyPetMoves/issues) works too.
 - More from Grey's Addons: [BB's Tour Guide](https://www.curseforge.com/wow/addons/bb-quest), [BB's Hit List](https://www.curseforge.com/wow/addons/bbs-hit-list), [Buff-o-Matic](https://www.curseforge.com/wow/addons/buff-o-matic).

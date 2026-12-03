@@ -8,39 +8,75 @@ local D = ns.Data
 local UI = {}
 ns.UI = UI
 
-local FONT = "Fonts\\ARIALN.TTF"
-local GOLD = { 1, 0.82, 0 }
+local FONT = "Fonts\\ARIALN.TTF"                                  -- body text
+local HEAD = "Fonts\\FRIZQT__.TTF"                               -- titles: the game's own face
+local GOLD = { 1, 0.82, 0.30 }
+local C = {
+    caption = { 0.80, 0.68, 0.38 }, title = { 1, 0.96, 0.88 }, body = { 0.76, 0.78, 0.80 },
+    muted = { 0.50, 0.53, 0.56 }, here = { 0.35, 0.90, 0.45 }, line = { 1, 1, 1, 0.07 },
+}
+local ICON = "Interface\\Icons\\Ability_Hunter_BeastTraining"
 
 ---------------------------------------------------------------------------------------------
--- Building blocks. Deliberately minimal: a dark translucent panel, plain text, text-only buttons.
+-- Building blocks. Minimal, but finished: a soft dark gradient panel with a hairline border
+-- and a gold accent line, the game's title font, shadowed text, text-only buttons.
 ---------------------------------------------------------------------------------------------
 
-local function FS(parent, size, r, g, b, justify)
+local function FS(parent, size, col, justify, face)
     local s = parent:CreateFontString(nil, "OVERLAY")
-    s:SetFont(FONT, size, "")
-    s:SetTextColor(r or 1, g or 1, b or 1)
+    s:SetFont(face or FONT, size, "")
+    col = col or C.title
+    s:SetTextColor(col[1], col[2], col[3])
+    s:SetShadowColor(0, 0, 0, 0.9)
+    s:SetShadowOffset(1, -1)
     s:SetJustifyH(justify or "LEFT")
     s:SetJustifyV("TOP")
     return s
 end
 
-local function Fill(f, r, g, b, a, layer)
-    local t = f:CreateTexture(nil, layer or "BACKGROUND")
-    t:SetAllPoints()
+local function Tex(parent, layer, r, g, b, a)
+    local t = parent:CreateTexture(nil, layer or "BACKGROUND")
     t:SetColorTexture(r, g, b, a or 1)
+    return t
+end
+
+local function Fill(f, r, g, b, a, layer)
+    local t = Tex(f, layer, r, g, b, a)
+    t:SetAllPoints()
+    return t
+end
+
+-- from = bottom (VERTICAL) or left (HORIZONTAL). Falls back to a flat colour if gradients aren't there.
+local function Gradient(t, orient, r1, g1, b1, a1, r2, g2, b2, a2)
+    t:SetColorTexture(1, 1, 1, 1)
+    if CreateColor and t.SetGradient
+        and pcall(t.SetGradient, t, orient, CreateColor(r1, g1, b1, a1), CreateColor(r2, g2, b2, a2)) then
+        return
+    end
+    t:SetColorTexture((r1 + r2) / 2, (g1 + g2) / 2, (b1 + b2) / 2, (a1 + a2) / 2)
+end
+
+-- a 1px hairline, horizontal unless vertical = true
+local function Hairline(parent, layer, col, vertical)
+    local t = Tex(parent, layer or "BORDER", col[1], col[2], col[3], col[4] or 1)
+    if vertical then t:SetWidth(1) else t:SetHeight(1) end
     return t
 end
 
 -- A text-only button: no box, the label brightens on hover. primary = gold.
 local function Button(parent, text, width, onClick, primary)
     local b = CreateFrame("Button", nil, parent)
-    local base = primary and GOLD or { 0.62, 0.64, 0.66 }
-    local label = FS(b, 12, base[1], base[2], base[3], "CENTER")
+    local base = primary and GOLD or C.muted
+    local label = FS(b, 12, base, "CENTER", primary and HEAD or FONT)
     label:SetPoint("CENTER", 0, 0)
     label:SetText(text)
     b.label = label
-    local w = label:GetStringWidth()
-    b:SetSize((type(w) == "number" and w > 0) and (w + 8) or (width or 80), 18)
+    local function Size()
+        local w = label:GetStringWidth()
+        b:SetSize((type(w) == "number" and w > 0) and (w + 10) or (width or 80), 20)
+    end
+    Size()
+    b.SetLabel = function(self, s) label:SetText(s); Size() end
     b:SetScript("OnEnter", function(self)
         label:SetTextColor(1, 1, 1)
         if self.tip then
@@ -58,6 +94,8 @@ local function Button(parent, text, width, onClick, primary)
 end
 
 local windows = {}   -- key -> { frame, default point }
+local HEADER_H = 24  -- caption row; content starts below it
+local PAD = 11       -- left/right text margin
 
 local function Window(name, key, width, height, title, dPoint, dx, dy)
     local f = CreateFrame("Frame", name, UIParent)
@@ -73,31 +111,57 @@ local function Window(name, key, width, height, title, dPoint, dx, dy)
         local point, _, rel, x, y = self:GetPoint(1)
         ns.db.pos[key] = { point, rel, x, y }
     end)
-    Fill(f, 0, 0, 0, 0.72)
 
-    -- no title bar: one small grey caption line and a faint x
+    -- panel: a soft top-to-bottom gradient, hairline border, gold accent fading out to the right
+    local bg = Tex(f, "BACKGROUND", 0, 0, 0, 1)
+    bg:SetAllPoints()
+    Gradient(bg, "VERTICAL", 0.03, 0.035, 0.04, 0.92, 0.10, 0.11, 0.12, 0.90)
+    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" } }) do
+        local l = Hairline(f, "BORDER", C.line); l:SetPoint(e[1]); l:SetPoint(e[2])
+    end
+    for _, e in ipairs({ { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local l = Hairline(f, "BORDER", C.line, true); l:SetPoint(e[1]); l:SetPoint(e[2])
+    end
+    local accent = Tex(f, "ARTWORK", 1, 1, 1, 1)
+    accent:SetPoint("TOPLEFT"); accent:SetPoint("TOPRIGHT"); accent:SetHeight(1)
+    Gradient(accent, "HORIZONTAL", GOLD[1], GOLD[2], GOLD[3], 0.85, GOLD[1], GOLD[2], GOLD[3], 0)
+
+    -- header: small icon, a quiet gold caption, a faint x
     local bar = CreateFrame("Frame", nil, f)
-    bar:SetPoint("TOPLEFT", 0, -4)
-    bar:SetPoint("TOPRIGHT", 0, -4)
+    bar:SetPoint("TOPLEFT", 0, -5)
+    bar:SetPoint("TOPRIGHT", 0, -5)
     bar:SetHeight(14)
-    local t = FS(bar, 10, 0.5, 0.52, 0.54)
-    t:SetPoint("LEFT", 9, 0)
-    t:SetPoint("RIGHT", -20, 0)
+    local icon = bar:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(13, 13)
+    icon:SetPoint("LEFT", PAD, 0)
+    icon:SetTexture(ICON)
+    icon:SetTexCoord(0.1, 0.9, 0.1, 0.9)
+    icon:SetAlpha(0.9)
+    local t = FS(bar, 10, C.caption)
+    t:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+    t:SetPoint("RIGHT", -60, 0)
+    t:SetJustifyV("MIDDLE")
     t:SetWordWrap(false)
-    t:SetText(title or "")
     f.titleText = t
+    f.SetCaption = function(self, s) t:SetText((s or ""):upper()) end
+    f:SetCaption(title)
     f.bar = bar
 
     local close = CreateFrame("Button", nil, bar)
-    close:SetSize(16, 14)
-    close:SetPoint("RIGHT", -3, 0)
-    local x = FS(close, 12, 0.5, 0.52, 0.54, "CENTER")
+    close:SetSize(18, 14)
+    close:SetPoint("RIGHT", -5, 0)
+    local x = FS(close, 12, C.muted, "CENTER")
     x:SetPoint("CENTER", 0, 0)
     x:SetText("x")
     close:SetScript("OnEnter", function() x:SetTextColor(1, 1, 1) end)
-    close:SetScript("OnLeave", function() x:SetTextColor(0.5, 0.52, 0.54) end)
+    close:SetScript("OnLeave", function() x:SetTextColor(C.muted[1], C.muted[2], C.muted[3]) end)
     close:SetScript("OnClick", function() f:Hide() end)
     f.close = close
+
+    -- hairline above the footer buttons (placed by the window that uses it)
+    f.footLine = Hairline(f, "BORDER", C.line)
+    f.footLine:SetPoint("BOTTOMLEFT", PAD, 30)
+    f.footLine:SetPoint("BOTTOMRIGHT", -PAD, 30)
 
     windows[key] = { frame = f, point = dPoint, x = dx, y = dy }
     local p = ns.db.pos[key]
@@ -129,32 +193,37 @@ local VERDICT_COLOR = {
 }
 
 local function CreatePopup()
-    local f = Window("EasyPetMovesPopup", "popup", 320, 150, L["New pet skill"], "TOP", 0, -150)
+    local f = Window("EasyPetMovesPopup", "popup", 330, 150, L["New pet skill"], "TOP", 0, -150)
 
-    f.head = FS(f, 14, 1, 1, 1)
-    f.head:SetPoint("TOPLEFT", f.bar, "BOTTOMLEFT", 9, -4)
-    f.head:SetPoint("RIGHT", -12, 0)
+    f.head = FS(f, 15, C.title, "LEFT", HEAD)
+    f.head:SetPoint("TOPLEFT", PAD, -HEADER_H - 2)
+    f.head:SetPoint("RIGHT", -PAD, 0)
 
-    f.effect = FS(f, 11, 0.6, 0.63, 0.66)
-    f.effect:SetPoint("TOPLEFT", f.head, "BOTTOMLEFT", 0, -2)
-    f.effect:SetPoint("RIGHT", -12, 0)
+    f.effect = FS(f, 11, C.muted)
+    f.effect:SetPoint("TOPLEFT", f.head, "BOTTOMLEFT", 0, -3)
+    f.effect:SetPoint("RIGHT", -PAD, 0)
     f.effect:SetWordWrap(true)
 
-    f.how = FS(f, 12, 0.85, 0.86, 0.88)
-    f.how:SetPoint("TOPLEFT", f.effect, "BOTTOMLEFT", 0, -6)
-    f.how:SetPoint("RIGHT", -12, 0)
+    f.how = FS(f, 12, C.body)
+    f.how:SetPoint("TOPLEFT", f.effect, "BOTTOMLEFT", 0, -8)
+    f.how:SetPoint("RIGHT", -PAD, 0)
     f.how:SetWordWrap(true)
     f.how:SetSpacing(2)
 
-    f.pet = FS(f, 12, 1, 1, 1)
-    f.pet:SetPoint("TOPLEFT", f.how, "BOTTOMLEFT", 0, -6)
-    f.pet:SetPoint("RIGHT", -12, 0)
+    -- the verdict, with a thin bar in its colour on the left
+    f.pet = FS(f, 12, C.title)
+    f.pet:SetPoint("TOPLEFT", f.how, "BOTTOMLEFT", 8, -8)
+    f.pet:SetPoint("RIGHT", -PAD, 0)
     f.pet:SetWordWrap(true)
     f.pet:SetSpacing(2)
+    f.petBar = Tex(f, "ARTWORK", 1, 1, 1, 1)
+    f.petBar:SetWidth(2)
+    f.petBar:SetPoint("TOPLEFT", f.pet, "TOPLEFT", -8, 1)
+    f.petBar:SetPoint("BOTTOMLEFT", f.pet, "BOTTOMLEFT", -8, -1)
 
-    f.more = FS(f, 10, 0.5, 0.52, 0.54)
-    f.more:SetPoint("TOPLEFT", f.pet, "BOTTOMLEFT", 0, -4)
-    f.more:SetPoint("RIGHT", -12, 0)
+    f.more = FS(f, 10, C.muted)
+    f.more:SetPoint("TOPLEFT", f.pet, "BOTTOMLEFT", -8, -7)
+    f.more:SetPoint("RIGHT", -PAD, 0)
 
     f.start = Button(f, L["Start guide"], 120, function()
         local c = f.cand
@@ -227,20 +296,21 @@ function UI.ShowPopup(cand, others)
     local col = VERDICT_COLOR[status] or VERDICT_COLOR.unknown
     f.pet:SetText(verdict)
     f.pet:SetTextColor(col[1], col[2], col[3])
+    f.petBar:SetColorTexture(col[1], col[2], col[3], 0.8)
 
     f.more:SetText(others and others > 0 and string.format(L["+%d more: /epm list"], others) or "")
 
-    -- layout: buttons at the bottom, height from the text
+    -- layout: buttons in the footer, the optional "skip" link just above the hairline
     f.skip:SetShown(status == "can")
-    local textH = f.head:GetStringHeight() + f.effect:GetStringHeight() + f.how:GetStringHeight()
-        + f.pet:GetStringHeight() + f.more:GetStringHeight() + 18
-    local rows = (status == "can") and 2 or 1
-    f:SetHeight(18 + 4 + textH + rows * 20 + 10)
+    local textH = f.head:GetStringHeight() + 3 + f.effect:GetStringHeight() + 8 + f.how:GetStringHeight()
+        + 8 + f.pet:GetStringHeight() + (others and others > 0 and (7 + f.more:GetStringHeight()) or 0)
+    local skipH = (status == "can") and 22 or 0
+    f:SetHeight(HEADER_H + 2 + textH + 10 + skipH + 32)
     f.start:ClearAllPoints(); f.later:ClearAllPoints(); f.dismiss:ClearAllPoints(); f.skip:ClearAllPoints()
-    f.start:SetPoint("BOTTOMLEFT", 5, 6)
-    f.later:SetPoint("LEFT", f.start, "RIGHT", 8, 0)
-    f.dismiss:SetPoint("LEFT", f.later, "RIGHT", 8, 0)
-    f.skip:SetPoint("BOTTOMLEFT", f.start, "TOPLEFT", 0, 2)
+    f.start:SetPoint("BOTTOMLEFT", PAD - 5, 6)
+    f.later:SetPoint("LEFT", f.start, "RIGHT", 6, 0)
+    f.dismiss:SetPoint("LEFT", f.later, "RIGHT", 6, 0)
+    f.skip:SetPoint("BOTTOMLEFT", PAD - 5, 34)
 
     f:Show()
     f:Raise()
@@ -255,7 +325,7 @@ end
 
 local guide
 local ROWS = 5
-local ROW_H = 15
+local ROW_H = 17
 
 local function RowTooltip(self)
     local b = self.beast
@@ -279,26 +349,27 @@ local function RowTooltip(self)
 end
 
 local function CreateGuide()
-    local f = Window("EasyPetMovesGuide", "guide", 240, 120, "", "RIGHT", -60, 60)
+    local f = Window("EasyPetMovesGuide", "guide", 268, 120, "", "RIGHT", -60, 60)
     f:SetFrameStrata("MEDIUM")
     f.close:SetScript("OnClick", function()
         f:Hide()
         ns.Print(L["Guide hidden. /epm guide shows it again, /epm stop ends it."])
     end)
+    f.pips = {}
 
-    f.step = FS(f, 13, 1, 1, 1)
-    f.step:SetPoint("TOPLEFT", f.bar, "BOTTOMLEFT", 9, -4)
-    f.step:SetPoint("RIGHT", -10, 0)
+    f.step = FS(f, 13, C.title, "LEFT", HEAD)
+    f.step:SetPoint("TOPLEFT", PAD, -HEADER_H - 2)
+    f.step:SetPoint("RIGHT", -PAD, 0)
     f.step:SetWordWrap(true)
 
-    f.body = FS(f, 11, 0.75, 0.77, 0.79)
-    f.body:SetPoint("TOPLEFT", f.step, "BOTTOMLEFT", 0, -3)
-    f.body:SetPoint("RIGHT", -10, 0)
+    f.body = FS(f, 12, C.body)
+    f.body:SetPoint("TOPLEFT", f.step, "BOTTOMLEFT", 0, -5)
+    f.body:SetPoint("RIGHT", -PAD, 0)
     f.body:SetWordWrap(true)
     f.body:SetSpacing(2)
 
     f.list = CreateFrame("Frame", nil, f)
-    f.list:SetPoint("TOPLEFT", f.body, "BOTTOMLEFT", -3, -6)
+    f.list:SetPoint("TOPLEFT", f.body, "BOTTOMLEFT", -5, -10)
     f.list:SetPoint("RIGHT", -6, 0)
     f.list:SetHeight(ROWS * ROW_H)
     f.list:EnableMouseWheel(true)
@@ -306,6 +377,9 @@ local function CreateGuide()
         f.offset = math.max(0, math.min((f.offset or 0) - delta, math.max(0, #(f.beasts or {}) - ROWS)))
         UI.RefreshGuide()
     end)
+    f.listLine = Hairline(f.list, "BORDER", C.line)
+    f.listLine:SetPoint("BOTTOMLEFT", f.list, "TOPLEFT", 5, 4)
+    f.listLine:SetPoint("BOTTOMRIGHT", f.list, "TOPRIGHT", -5, 4)
     f.rows = {}
     for i = 1, ROWS do
         local row = CreateFrame("Button", nil, f.list)
@@ -313,31 +387,77 @@ local function CreateGuide()
         row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
         row:SetPoint("RIGHT")
         row.bg = Fill(row, 1, 1, 1, 0)
-        row.text = FS(row, 11, 1, 1, 1)
-        row.text:SetPoint("LEFT", 4, 0)
-        row.text:SetPoint("RIGHT", -4, 0)
-        row.text:SetJustifyV("MIDDLE")
-        row.text:SetWordWrap(false)
-        row:SetScript("OnEnter", RowTooltip)
-        row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        row.sel = Tex(row, "ARTWORK", GOLD[1], GOLD[2], GOLD[3], 0.9)
+        row.sel:SetWidth(2)
+        row.sel:SetPoint("TOPLEFT", 0, -2)
+        row.sel:SetPoint("BOTTOMLEFT", 0, 2)
+        row.dot = Tex(row, "ARTWORK", C.here[1], C.here[2], C.here[3], 1)
+        row.dot:SetSize(4, 4)
+        row.dot:SetPoint("LEFT", 6, 0)
+        row.zone = FS(row, 11, C.muted, "RIGHT")
+        row.zone:SetPoint("RIGHT", -5, 0)
+        row.zone:SetWidth(86)
+        row.zone:SetJustifyV("MIDDLE")
+        row.zone:SetWordWrap(false)
+        row.lvl = FS(row, 11, C.muted, "RIGHT")
+        row.lvl:SetPoint("RIGHT", row.zone, "LEFT", -6, 0)
+        row.lvl:SetWidth(32)
+        row.lvl:SetJustifyV("MIDDLE")
+        row.name = FS(row, 12, C.title)
+        row.name:SetPoint("LEFT", 14, 0)
+        row.name:SetPoint("RIGHT", row.lvl, "LEFT", -4, 0)
+        row.name:SetJustifyV("MIDDLE")
+        row.name:SetWordWrap(false)
+        row:SetScript("OnEnter", function(self)
+            if not self.selected then self.bg:SetColorTexture(1, 1, 1, 0.05) end
+            RowTooltip(self)
+        end)
+        row:SetScript("OnLeave", function(self)
+            if not self.selected then self.bg:SetColorTexture(1, 1, 1, 0) end
+            GameTooltip:Hide()
+        end)
         row:SetScript("OnClick", function(self)
             if self.beast then ns.Guide.SelectBeast(self.beast) end
         end)
         f.rows[i] = row
     end
-    f.listNote = FS(f, 10, 0.5, 0.52, 0.54)
-    f.listNote:SetPoint("TOPLEFT", f.list, "BOTTOMLEFT", 4, -2)
-    f.listNote:SetPoint("RIGHT", -10, 0)
+    f.listNote = FS(f, 10, C.muted)
+    f.listNote:SetPoint("TOPLEFT", f.list, "BOTTOMLEFT", 5, -4)
+    f.listNote:SetPoint("RIGHT", -PAD, 0)
 
     f.back = Button(f, L["Back"], 60, function() ns.Guide.Back() end)
-    f.back:SetPoint("BOTTOMLEFT", 5, 5)
+    f.back:SetPoint("BOTTOMLEFT", PAD - 5, 6)
     f.stop = Button(f, L["Stop"], 60, function() ns.Guide.Stop() end)
-    f.stop:SetPoint("LEFT", f.back, "RIGHT", 5, 0)
+    f.stop:SetPoint("LEFT", f.back, "RIGHT", 4, 0)
     f.stop.tip = L["End this guide. Nothing you learned is lost."]
     f.next = Button(f, L["Next"], 90, function() ns.Guide.Next() end, true)
-    f.next:SetPoint("BOTTOMRIGHT", -5, 5)
+    f.next:SetPoint("BOTTOMRIGHT", -(PAD - 5), 6)
     f.next.tip = L["Steps complete by themselves when I can tell. Next is the manual way."]
     return f
+end
+
+-- step progress: one short bar per step, left of the x. Done and current in gold, the rest faint.
+local function SetPips(f, n, cur)
+    for i = 1, math.max(n, #f.pips) do
+        local p = f.pips[i]
+        if not p and i <= n then
+            p = Tex(f.bar, "ARTWORK", 1, 1, 1, 1)
+            p:SetSize(9, 2)
+            f.pips[i] = p
+        end
+        if p then
+            if i <= n then
+                p:ClearAllPoints()
+                p:SetPoint("RIGHT", f.close, "LEFT", -6 - (n - i) * 12, 0)
+                if i < cur then p:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.45)
+                elseif i == cur then p:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
+                else p:SetColorTexture(1, 1, 1, 0.14) end
+                p:Show()
+            else
+                p:Hide()
+            end
+        end
+    end
 end
 
 function UI.ShowGuide(force)
@@ -364,7 +484,8 @@ function UI.RefreshGuide()
     end
     local id = g.steps[g.step]
     local title, body = ns.Guide.Describe(id)
-    f.titleText:SetText(string.format("%s %s  ·  %d/%d", g.ability, string.format(L["R%d"], g.rank), g.step, #g.steps))
+    f:SetCaption(string.format("%s  ·  %s", g.ability, string.format(L["Rank %d"], g.rank)))
+    SetPips(f, #g.steps, g.step)
     f.step:SetText(title)
     f.body:SetText(body)
 
@@ -380,17 +501,19 @@ function UI.RefreshGuide()
             local b = beasts[i + f.offset]
             row.beast = b
             if b then
-                local here = inZone[b] == 1 and "|cff40ff40•|r " or "   "
-                local mark = ns.BeastSpot(b) and "" or " |cffff9944?|r"
-                row.text:SetText(string.format("%s%s  |cffaaaaaa%d-%d  %s|r%s%s", here, b.name, b.minLevel, b.maxLevel,
-                    b.zone, b.instance and " |cffaaaaaa(" .. b.instance .. ")|r" or "", mark))
-                if b.id == g.beastId then row.bg:SetColorTexture(1, 1, 1, 0.10) else row.bg:SetColorTexture(1, 1, 1, 0) end
+                row.dot:SetShown(inZone[b] == 1)
+                row.name:SetText(b.name .. (ns.BeastSpot(b) and "" or " |cffff9944?|r"))
+                row.lvl:SetText(b.minLevel == b.maxLevel and tostring(b.minLevel) or (b.minLevel .. "-" .. b.maxLevel))
+                row.zone:SetText(b.instance or b.zone)
+                row.selected = b.id == g.beastId
+                row.sel:SetShown(row.selected)
+                row.bg:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], row.selected and 0.08 or 0)
                 row:Show()
             else
                 row:Hide()
             end
         end
-        listH = visible * ROW_H + 8
+        listH = 10 + visible * ROW_H
         f.list:SetHeight(math.max(1, visible * ROW_H))
         f.list:Show()
         local note = {}
@@ -399,7 +522,7 @@ function UI.RefreshGuide()
         if #beasts == 0 then note[#note + 1] = L["No tameable beast at your level outside dungeons. See the options to include dungeons."] end
         f.listNote:SetText(table.concat(note, "  ·  "))
         f.listNote:SetShown(#note > 0)
-        if #note > 0 then listH = listH + f.listNote:GetStringHeight() + 4 end
+        if #note > 0 then listH = listH + 4 + f.listNote:GetStringHeight() end
     else
         f.list:Hide()
         f.listNote:Hide()
@@ -407,9 +530,9 @@ function UI.RefreshGuide()
 
     f.back:SetShown(g.step > 1)
     f.stop:ClearAllPoints()
-    if g.step > 1 then f.stop:SetPoint("LEFT", f.back, "RIGHT", 5, 0) else f.stop:SetPoint("BOTTOMLEFT", 5, 5) end
-    f.next.label:SetText(g.step >= #g.steps and L["Done"] or L["Next"])
-    f:SetHeight(18 + 4 + f.step:GetStringHeight() + 3 + f.body:GetStringHeight() + listH + 30)
+    if g.step > 1 then f.stop:SetPoint("LEFT", f.back, "RIGHT", 4, 0) else f.stop:SetPoint("BOTTOMLEFT", PAD - 5, 6) end
+    f.next:SetLabel(g.step >= #g.steps and L["Done"] or L["Next"])
+    f:SetHeight(HEADER_H + 2 + f.step:GetStringHeight() + 5 + f.body:GetStringHeight() + listH + 12 + 32)
 end
 
 ---------------------------------------------------------------------------------------------
@@ -421,8 +544,9 @@ local copy
 
 local function CreateCopy()
     local f = Window("EasyPetMovesCopy", "copy", 520, 150, "", "CENTER", 0, 120)
-    f.hint = FS(f, 11, 0.75, 0.77, 0.79)
-    f.hint:SetPoint("TOPLEFT", f.bar, "BOTTOMLEFT", 9, -4)
+    f.footLine:Hide()
+    f.hint = FS(f, 11, C.body)
+    f.hint:SetPoint("TOPLEFT", PAD, -HEADER_H - 2)
     f.hint:SetPoint("RIGHT", -10, 0)
     f.hint:SetWordWrap(true)
 
@@ -459,10 +583,10 @@ end
 function UI.ShowCopy(title, text, hint)
     copy = copy or CreateCopy()
     local lines = select(2, text:gsub("\n", "\n")) + 1
-    copy.titleText:SetText(title)
+    copy:SetCaption(title)
     copy.hint:SetText(hint or L["Press Ctrl+C to copy, then Escape to close."])
     copy.text = text
-    copy:SetHeight(math.min(420, 24 + 8 + (copy.hint:GetStringHeight() or 14) + 8 + lines * 14 + 26))
+    copy:SetHeight(math.min(420, HEADER_H + 2 + (copy.hint:GetStringHeight() or 14) + 8 + lines * 14 + 26))
     copy.edit:SetText(text)
     copy:Show()
     copy:Raise()

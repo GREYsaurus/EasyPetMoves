@@ -2,6 +2,11 @@
 
 Newest first. One section per version, headed `## <version> (<date>)`, with plain bullets written for players. The newest section is what the Discord release post quotes.
 
+## 0.1.0-beta2 (unreleased)
+
+- A cleaner look: soft dark panels with a thin gold accent, the game's title font, step progress bars, and a beast list in tidy columns.
+- The guide always comes back after a /reload, even if something goes wrong with the arrow.
+
 ## 0.1.0-beta1 (2026-12-02)
 
 - Small, plain windows: a dark panel, text and text-only buttons.

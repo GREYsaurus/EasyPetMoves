@@ -893,8 +893,9 @@ function G.Resume()
         ns.char.guide = nil
         return
     end
-    Aim()
+    -- panel first: if anything about the arrow goes wrong, the guide is still on screen
     if ns.UI and ns.UI.ShowGuide then ns.RunOOC(function() ns.UI.ShowGuide(true) end) end
+    Aim()
     G.Poll()
 end
 

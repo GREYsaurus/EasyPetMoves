@@ -17,6 +17,7 @@ ns.Nav = N
 local ARROW_TEX = "Interface\\Minimap\\MiniMap-QuestArrow"   -- points up
 local PIN_TEX = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"   -- the star raid marker
 local FONT = "Fonts\\ARIALN.TTF"
+local HEAD = "Fonts\\FRIZQT__.TTF"
 
 N.target = nil   -- { map, x, y (0-100), title, source, onArrive, nativeSet }
 
@@ -104,7 +105,7 @@ end
 
 local function CreateArrow()
     local f = CreateFrame("Frame", "EasyPetMovesArrow", UIParent)
-    f:SetSize(150, 92)
+    f:SetSize(170, 92)
     f:SetFrameStrata("MEDIUM")
     f:SetClampedToScreen(true)
     f:SetMovable(true)
@@ -141,19 +142,25 @@ local function CreateArrow()
     tex:SetTexture(ARROW_TEX)
     f.tex = tex
 
+    -- name in the game's title face, distance smaller and quieter; a soft shadow plus a thin
+    -- outline keeps both readable over snow, sand and night alike
     local title = f:CreateFontString(nil, "OVERLAY")
-    title:SetFont(FONT, 13, "OUTLINE")
-    title:SetPoint("TOP", tex, "BOTTOM", 0, -1)
-    title:SetWidth(150)
+    title:SetFont(HEAD, 12, "OUTLINE")
+    title:SetPoint("TOP", tex, "BOTTOM", 0, -2)
+    title:SetWidth(170)
     title:SetWordWrap(false)
-    title:SetTextColor(1, 0.82, 0)
+    title:SetTextColor(1, 0.84, 0.36)
+    title:SetShadowColor(0, 0, 0, 0.8)
+    title:SetShadowOffset(1, -1)
     f.title = title
 
     local dist = f:CreateFontString(nil, "OVERLAY")
-    dist:SetFont(FONT, 12, "OUTLINE")
-    dist:SetPoint("TOP", title, "BOTTOM", 0, -1)
-    dist:SetWidth(150)
-    dist:SetTextColor(1, 1, 1)
+    dist:SetFont(FONT, 11, "OUTLINE")
+    dist:SetPoint("TOP", title, "BOTTOM", 0, -2)
+    dist:SetWidth(170)
+    dist:SetTextColor(0.86, 0.88, 0.90)
+    dist:SetShadowColor(0, 0, 0, 0.8)
+    dist:SetShadowOffset(1, -1)
     f.dist = dist
 
     f:Hide()

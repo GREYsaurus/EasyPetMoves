@@ -6,7 +6,7 @@
 ## IconTexture: Interface\Icons\Ability_Hunter_BeastTraining
 ## SavedVariables: EasyPetMovesDB
 ## OptionalDeps: Questie, QuestieDB
-## X-Curse-Project-ID: 0
+## X-Curse-Project-ID: 1847874
 ## X-License: MIT
 ## X-Website: https://github.com/GREYsaurus/EasyPetMoves
 ## X-Discord: https://discord.gg/2e2tkJx5k5

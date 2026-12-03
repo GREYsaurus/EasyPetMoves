@@ -5,7 +5,6 @@
 - **Summary** (short, shown in search results):
   Tells hunters when a new pet skill is available, whether their pet can learn it, and guides them to the beast that teaches it. Built for WoW Forever.
 - **Primary category:** Class: Hunter
-- **Additional categories:** Companions; Map & Minimap
 - **License:** MIT License
 - **Source:** https://github.com/GREYsaurus/EasyPetMoves
 - **Issues:** https://github.com/GREYsaurus/EasyPetMoves/issues
@@ -24,14 +23,15 @@ Built specifically for **WoW Forever** (pet training with ranks and training poi
 
 ### How it works
 - **It notices for you.** On login, on level-up and when you change zone, it checks for a pet skill rank you don't know yet and can learn now.
-- **A pop-up, not chat spam:** the skill and rank, what it does, and which beasts teach it, with the ones in your zone first.
+- **A small pop-up, not chat spam:** the skill and rank, what it does, and a beast that teaches it, with the ones in your zone first.
 - **Can my pet use it?** "Your pet (Wolf) CAN learn Bite R3", or CANNOT and why: wrong family, pet level too low, or it already knows it.
 - **Start guide**, **Remind me later** or **Dismiss this skill**. If your pet can learn it, **Skip guide, use current pet**.
 
 ### The guide
 A small movable panel takes you through it:
+
 1. Stable your current pet
-2. Pick a beast from the list (name, family, level, zone)
+2. Pick a beast from the list (name, level, zone)
 3. Go and tame it
 4. Fight with it until you learn the skill
 5. Teach the skill to the pet you keep
@@ -43,6 +43,7 @@ A rotating arrow with distance, a world map pin and a minimap pin. **No TomTom n
 
 ### About the data
 Skills, ranks and beasts come from Petopia Forever (32 skills, 155 ranks, 455 beasts). Petopia doesn't list coordinates, and this addon doesn't make any up. The arrow uses:
+
 - a spot you've seen the beast at yourself (saved automatically when you target one)
 - Questie's spawn data, if you have Questie installed (optional)
 - otherwise the guide names the zone, with no arrow

@@ -27,44 +27,48 @@ EasyPetMoves/                the addon (this folder is what players install)
 docs/  tests/  tools/  curseforge/
 ```
 
-Create the repo and push (run in this folder; `gh` is already signed in as GREYsaurus):
+The repo exists: <https://github.com/GREYsaurus/EasyPetMoves> (public, `main`, topics set, website field = the Discord invite).
 
-```powershell
-git init -b main
-```
-```powershell
-git add -A
-```
-```powershell
-git commit -m "Easy Pet Moves 0.1.0-beta1"
-```
-```powershell
-gh repo create GREYsaurus/EasyPetMoves --public --source . --push --description "Hunter pet-skill coach for WoW Forever: tells you when a new pet skill is available and guides you to the beast that teaches it."
-```
-```powershell
-gh repo edit GREYsaurus/EasyPetMoves --add-topic lua,hunter,world-of-warcraft,wow-addon,wow-forever
-```
+## 2. CurseForge: what's done, and the two things only you can do
 
-If you'd rather use another repo name, change it in: the `.toc` (`X-Website`), `Core.lua` (`ns.WEBSITE`), `README.md`, `tools/discord_release_post.py` (`REPO`) and this file.
+Done on 2026-12-02:
 
-## 2. CurseForge
+- [x] Project created: **Easy Pet Moves**, ID **1847874**, <https://www.curseforge.com/wow/addons/easy-pet-moves> (not public until a moderator approves it).
+- [x] Name, summary, logo ([curseforge/logo-512.png](../curseforge/logo-512.png)), category Class > Hunter, comments on, Discord social link, MIT license, third-party distribution allowed, description from [curseforge/LISTING.md](../curseforge/LISTING.md).
+- [x] Source tab: GitHub `GREYsaurus/EasyPetMoves`, "No automatic packaging" (GitHub Actions uploads the files, CurseForge doesn't pull them).
+- [x] `## X-Curse-Project-ID: 1847874` is in `EasyPetMoves/EasyPetMoves.toc`. That line is how the packager knows which project to upload to.
 
-1. [ ] Go to <https://authors.curseforge.com/> and sign in. **Create Project** > World of Warcraft > Addons.
-2. [ ] Fill it in from [curseforge/LISTING.md](../curseforge/LISTING.md): name, summary, categories, license MIT, source and issues links, the description.
-3. [ ] Save. The **project ID** is the number in the "About Project" box on the project page (Buff-o-Matic's is 1825190).
-4. [ ] Put it in `EasyPetMoves/EasyPetMoves.toc`, replacing the `0`:
-   ```
-   ## X-Curse-Project-ID: 1234567
-   ```
-   While it says `0` the packager has no project to upload to, so do this before the first tag.
-5. [ ] API token: profile menu (top right) > **API tokens** > Generate token. You can reuse the token the other addons use.
-6. [ ] Store it as a GitHub secret. It asks for the token and never shows it:
-   ```powershell
-   gh secret set CF_API_KEY --repo GREYsaurus/EasyPetMoves
-   ```
-7. [ ] If the project's URL isn't `curseforge.com/wow/addons/easy-pet-moves`, fix the slug in `README.md`, `.github/ISSUE_TEMPLATE/config.yml`, `tools/discord_release_post.py` (`CURSEFORGE`) and `curseforge/LISTING.md`.
+**Still to do, by you. These link GitHub to CurseForge:**
 
-New projects and their first file go through CurseForge moderation before they're public.
+1. [ ] **Give the repo your CurseForge API token.** The packager uploads with it; without it the GitHub release is still made but nothing reaches CurseForge.
+   - Token: <https://authors.curseforge.com/> > profile picture (top right) > **API tokens**. Use the one your other addons use, or **Generate token** (name it anything, e.g. `github-actions`). Copy it.
+   - Store it as a repository secret named exactly `CF_API_KEY`. This asks for the token and never shows it:
+     ```powershell
+     gh secret set CF_API_KEY --repo GREYsaurus/EasyPetMoves
+     ```
+     Or on the website: repo > Settings > Secrets and variables > Actions > **New repository secret**, name `CF_API_KEY`.
+   - Check it's there (shows the name and date only):
+     ```powershell
+     gh secret list --repo GREYsaurus/EasyPetMoves
+     ```
+   Nothing else is needed for GitHub's side: `GITHUB_OAUTH` in the workflow is the token GitHub Actions provides by itself.
+2. [ ] **Push the first tag** (section 3). A CurseForge project with no file isn't reviewed; the first upload puts the project and the file in the moderation queue together. Approval usually takes from a few hours to a couple of days, and you get an email and a notification on authors.curseforge.com.
+
+Optional, on the project's pages at <https://authors.curseforge.com/#/projects/1847874/general>:
+
+- [ ] Additional categories (General tab): Companions, Map & Minimap.
+- [ ] Screenshots (Media tab) once you have some from the game. Listings with images do better.
+- [ ] A nicer logo if you want one; the current one is a placeholder I drew.
+
+If the first run fails at the CurseForge step, the log line tells you which link is broken:
+
+| Log says | Meaning | Fix |
+|---|---|---|
+| `Skipping upload to CurseForge... Missing CF_API_KEY` | secret not set, or misspelled | step 1 |
+| `CurseForge ID: 1847874 [token set]` then `401` / `403` | token wrong, revoked, or from another account | new token, step 1 again |
+| `Error fetching game version info` / no matching game version | CurseForge doesn't list the interface number yet | section 4 |
+
+You don't need a new commit to retry: Actions > the failed run > **Re-run all jobs**.
 
 ## 3. Beta and release tags
 

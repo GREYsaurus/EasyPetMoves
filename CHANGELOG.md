@@ -4,6 +4,7 @@ Newest first. One section per version, headed `## <version> (<date>)`, with plai
 
 ## 0.1.0-beta1 (unreleased)
 
+- Small, plain windows: a dark panel, text and text-only buttons.
 - First beta for WoW Forever (interface 16001).
 - Announces a pet skill you can learn at your level or in your zone, on login, level-up and zone changes.
 - The pop-up says whether your current pet can learn it: by family, by pet level and by what it already knows.

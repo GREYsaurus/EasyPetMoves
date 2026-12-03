@@ -27,9 +27,9 @@ Read from the BB's Tour Guide, BB's Hit List and Buff-o-Matic sessions and their
 - **GitHub "About" website field:** empty on Buff-o-Matic and BBsHitList, so there was no earlier format to match. Step 9 sets it to the Discord invite.
 - **Issue template config:** none of the three repos has `.github/ISSUE_TEMPLATE/`. The one here is new.
 - **Category names, the server ID and the exact status-tag list** aren't in the sessions. I only saw the four status tags named above.
-- **Webhook icon:** the others have `discord/<addon>-webhook-icon-1024.png`. This addon has no logo yet, so posts use the webhook's own picture until you add one (see `AVATAR` in `tools/discord_release_post.py`).
+- **Webhook icon:** the others have `discord/<addon>-webhook-icon-1024.png`. I drew a placeholder logo for CurseForge (`curseforge/logo-512.png`); upload it as the webhook's picture in step 08 if you like it.
 - **In-game one-time Discord pop-up:** not built for this addon (it has `/epm discord` and the options button). With four addons announcing the same server it felt like one pop-up too many; say if you want it.
-- **CurseForge slug:** I assumed `easy-pet-moves`, following `bbs-hit-list`. It's only real once you create the project.
+- **Name:** the addon is **Easy Pet Moves** (no "BB's"), so the role, tags and texts below use that.
 
 ## Checklist
 
@@ -168,9 +168,9 @@ Betas are skipped by the workflow, like in the other repos, so the first beta po
 - [x] **`.toc`**: `## X-Discord: https://discord.gg/2e2tkJx5k5`
 - [x] **Issue template**: `.github/ISSUE_TEMPLATE/config.yml` has a "Join our Discord" contact link.
 - [x] **In game**: `/epm discord` and the Discord button in the options panel.
-- [ ] **CurseForge description**: paste the Description from `curseforge/LISTING.md` (badge and Join line at the top, Discord bullet under Notes).
-- [ ] **CurseForge links section**: project settings > Links > add **Discord** = `https://discord.gg/2e2tkJx5k5`.
-- [ ] **GitHub About / website field**, once the repo exists:
+- [x] **CurseForge description**: set from `curseforge/LISTING.md` (badge and Join line at the top, Discord bullet under Notes).
+- [x] **CurseForge social links**: Discord = `https://discord.gg/2e2tkJx5k5` (General tab > Social Links).
+- [x] **GitHub About / website field**, already set with:
   ```powershell
   gh repo edit GREYsaurus/EasyPetMoves --homepage https://discord.gg/2e2tkJx5k5
   ```

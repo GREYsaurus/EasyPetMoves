@@ -29,6 +29,8 @@ A hunter pet-skill coach for **WoW Forever** (interface 16001). When you reach a
   - **Skip guide, use current pet** appears when your pet can learn it. It goes straight to the last step (teach it with Beast Training).
   - **Remind me later** keeps quiet for 15 minutes, or until you level up.
   - **Dismiss this skill** stops announcing that skill until a higher rank is available (`/epm forget <skill>` undoes it).
+- **The skill list** (`/epm list`, the minimap button, or the pop-up's "see the list" link) shows every pet skill. Three tabs: **Learnable** (what you can get now), **All**, and **Ignored** (skills you dismissed or ignored, and zone reminders). Click a skill to see its ranks, the beasts that teach each rank and whether your pet can learn it. Click a beast, then **Start guide** to be taken there. **Ignore** stops a skill being announced at all; **Stop ignoring** undoes it.
+- **The minimap button:** click for the skill list, right-click for settings, shift-click to show the guide, drag to move it. Hide it in the settings or with `/epm minimap`.
 - **What the addon knows about you** comes from three places: the Beast Training window (read every time it opens), the "You have learned a new spell" chat line, and `/epm known <skill> <rank>` if you want to set it by hand.
 
 ## Coordinates
@@ -48,7 +50,8 @@ The beast list marks beasts with no coordinates with an orange **?**. Stable mas
 |---|---|
 | `/epm` | help and version |
 | `/epm toggle` | turn the addon on or off |
-| `/epm list` | pet skills you can learn now |
+| `/epm list [skill]` | open the skill list (on that skill, if given) |
+| `/epm learnable` | pet skills you can learn now, in chat |
 | `/epm check` | show the announcement for the best one |
 | `/epm start <skill> [rank]` | start a guide, for example `/epm start bite` |
 | `/epm guide` | show or hide the guide panel |
@@ -58,6 +61,7 @@ The beast list marks beasts with no coordinates with an orange **?**. Stable mas
 | `/epm known <skill> [rank]`, `/epm forget <skill>` | correct what the addon thinks you know |
 | `/epm export` | coordinates you've recorded, as `Data.lua` lines |
 | `/epm reset` / `/epm reset all` | window positions and reminders / also this character's progress |
+| `/epm minimap` | show or hide the minimap button |
 | `/epm options` | settings panel (also Options > AddOns > Easy Pet Moves) |
 | `/epm debug` | debug messages, plus a three-line state dump |
 | `/epm discord` | the Discord invite link, ready to copy |

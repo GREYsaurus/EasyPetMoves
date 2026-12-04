@@ -125,6 +125,8 @@ local DEFAULTS = {
     arrowLocked = false,
     mapPin = true,
     minimapPin = true,
+    minimapButton = true,    -- the addon's own button on the minimap
+    minimapAngle = 200,      -- where it sits around the minimap, in degrees
     nativePin = false,       -- also set the game's own map pin (replaces yours)
     arriveYards = 25,
     debug = false,
@@ -421,6 +423,7 @@ function ns.SetKnown(ability, rank, why)
         ns.char.known[ability] = rank
         ns.Debug("You know", ability, "rank", rank, "(" .. tostring(why) .. ")")
         if ns.Guide then ns.Guide.OnKnown(ability, rank) end
+        if ns.ListChanged then ns.ListChanged() end
     end
 end
 
@@ -641,6 +644,7 @@ function ns.RemindInZone(ability, rank, zones, beastId)
     zones = zones or ns.SkillZones(ability, rank)
     if #zones == 0 then return false end
     ns.char.waiting[ability] = { rank = rank, zones = zones, beastId = beastId }
+    ns.ListChanged()
     ns.Print(string.format(L["I'll remind you about %s when you're in %s."],
         ability .. " " .. string.format(L["Rank %d"], rank), ns.ZoneList(zones)))
     return true
@@ -698,6 +702,59 @@ end
 function ns.Dismiss(ability, rank)
     ns.char.dismissed[ability] = rank
     ns.char.waiting[ability] = nil
+    ns.ListChanged()
+end
+
+-- The skill list window shows what changed (it only redraws while it's open).
+function ns.ListChanged()
+    if ns.UI and ns.UI.RefreshList then ns.UI.RefreshList() end
+end
+
+-- "Ignore": never announce any rank of it. Stop ignoring also drops a "Remind me in <zone>".
+function ns.Ignore(ability)
+    local ab = D.abilities[ability]
+    if not ab then return end
+    ns.Dismiss(ability, #ab.ranks)
+end
+
+function ns.Unignore(ability)
+    ns.char.dismissed[ability] = nil
+    ns.char.waiting[ability] = nil
+    ns.ListChanged()
+end
+
+-- Everything the skill list needs to know about one skill:
+--   known   = rank you know (0 = none), best = best rank you can get now (nil = none yet)
+--   next    = the first rank above what you know, and nextLevel = the level it needs
+--   state   = "guide" | "new" | "ignored" | "waiting" | "known" | "later" | "max"
+--   dismissed = rank it's skipped up to (or nil), ignored = true when every rank is skipped
+--   waiting = the "Remind me in <zone>" entry, inZone = a beast for best is in your zone
+function ns.SkillStatus(ability)
+    local ab = D.abilities[ability]
+    if not ab then return nil end
+    local level = ns.PlayerLevel()
+    local st = { ability = ability, known = ns.KnownRank(ability), best = ns.BestRank(ab, level) }
+    st.dismissed = ns.char.dismissed[ability]
+    st.ignored = st.dismissed ~= nil and st.dismissed >= #ab.ranks
+    st.waiting = ns.char.waiting[ability]
+    if st.known < #ab.ranks then
+        st.next = st.known + 1
+        st.nextLevel = ab.ranks[st.next].level
+    end
+    if st.best and ab.source == "tame" then
+        local _, here = ns.SkillZones(ability, st.best)
+        st.inZone = here
+    end
+    local g = ns.char.guide
+    local new = st.best and st.best > st.known
+    if g and g.ability == ability then st.state = "guide"
+    elseif st.ignored or (new and st.dismissed and st.dismissed >= st.best) then st.state = "ignored"
+    elseif new and st.waiting then st.state = "waiting"
+    elseif new then st.state = "new"
+    elseif st.known >= #ab.ranks then st.state = "max"
+    elseif st.known > 0 then st.state = "known"
+    else st.state = "later" end
+    return st
 end
 
 -- reason: "login" | "level" | "zone" | "subzone" | "guide" | "manual"
@@ -787,6 +844,7 @@ end
 
 local function Refresh()
     if ns.UI and ns.UI.RefreshGuide then ns.RunOOC(ns.UI.RefreshGuide) end
+    ns.ListChanged()
 end
 
 -- Point the arrow at whatever the current step needs, or clear it.
@@ -1223,7 +1281,7 @@ end)
 ns.On("PLAYER_LEVEL_UP", function(level)
     if type(level) == "number" and not ns.IsSecret(level) then levelSeen = level end
     snoozeUntil, quietUntil = {}, 0
-    ns.After(2, function() ns.Check("level") end)
+    ns.After(2, function() ns.Check("level"); ns.ListChanged() end)
 end)
 
 ns.On("ZONE_CHANGED_NEW_AREA", function()
@@ -1231,6 +1289,7 @@ ns.On("ZONE_CHANGED_NEW_AREA", function()
         Aim()
         G.CheckPause()
         ns.Check("zone")
+        ns.ListChanged()
     end)
 end)
 
@@ -1287,7 +1346,8 @@ end
 
 local HELP = {
     "/epm toggle - turn the addon on or off",
-    "/epm list - pet skills you can learn now",
+    "/epm list - the skill list: every pet skill, start a guide, your ignored skills",
+    "/epm learnable - pet skills you can learn now, in chat",
     "/epm check - show the announcement for the best one",
     "/epm start <skill> [rank] - start a guide (for example /epm start bite)",
     "/epm guide - show or hide the guide panel (also brings back a snoozed guide)",
@@ -1298,6 +1358,7 @@ local HELP = {
     "/epm scan - how to read your known pet skills from the game",
     "/epm export - coordinates you've recorded, ready for Data.lua",
     "/epm reset - reset window positions and reminders; /epm reset all - also this character's progress",
+    "/epm minimap - show or hide the minimap button",
     "/epm options - settings; /epm debug - debug messages; /epm discord - our Discord",
 }
 
@@ -1317,7 +1378,9 @@ local function Slash(msg)
         if cmd == "toggle" then ns.db.enabled = not ns.db.enabled else ns.db.enabled = cmd == "on" end
         ns.Print(ns.db.enabled and L["Enabled."] or L["Disabled. No announcements until you turn it back on."])
         if not ns.db.enabled and ns.UI and ns.UI.HidePopup then ns.UI.HidePopup() end
-    elseif cmd == "list" then
+    elseif cmd == "list" or cmd == "skills" then
+        if ns.UI and ns.UI.ShowList then ns.RunOOC(function() ns.UI.ShowList(ns.AbilityByName(rest)) end) end
+    elseif cmd == "learnable" then
         ListAvailable()
     elseif cmd == "check" or cmd == "popup" then
         ns.Check("manual")
@@ -1360,6 +1423,7 @@ local function Slash(msg)
         if not ability then return ns.Print(L["Unknown skill. Try /epm list."]) end
         ns.char.known[ability] = nil
         ns.char.dismissed[ability] = nil
+        ns.ListChanged()
         ns.Print(string.format(L["Forgot %s: it can be announced again."], ability))
     elseif cmd == "scan" then
         ns.Print(L["Open Beast Training (spellbook, General tab) with a pet out. I read your known pet skills from that window each time it opens."])
@@ -1380,6 +1444,10 @@ local function Slash(msg)
         end
         if ns.UI and ns.UI.ResetPositions then ns.UI.ResetPositions() end
         if ns.Nav and ns.Nav.ResetPosition then ns.Nav.ResetPosition() end
+    elseif cmd == "minimap" then
+        ns.db.minimapButton = not ns.db.minimapButton
+        if ns.UI and ns.UI.UpdateMinimapButton then ns.UI.UpdateMinimapButton() end
+        ns.Print(ns.db.minimapButton and L["Minimap button shown."] or L["Minimap button hidden. /epm minimap brings it back."])
     elseif cmd == "options" or cmd == "config" then
         if ns.Options then ns.RunOOC(ns.Options.Open) end
     elseif cmd == "debug" then

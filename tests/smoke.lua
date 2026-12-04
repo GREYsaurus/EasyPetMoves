@@ -382,7 +382,7 @@ check(ns.Nav.target == nil, "auto-clear on arrival")
 -- slash commands don't error
 for _, cmd in ipairs({ "", "list", "toggle", "toggle", "check", "start bite", "guide", "next", "back", "stop",
                        "way 40 60", "clear", "known claw 2", "forget claw", "scan", "export", "debug", "debug",
-                       "reset", "reset all", "options", "discord", "nonsense" }) do
+                       "reset", "reset all", "options", "discord", "learnable", "list", "list", "list claw", "nonsense" }) do
     local ok, err = pcall(SlashCmdList["EASYPETMOVES"], cmd)
     check(ok, "/epm " .. cmd .. ": " .. tostring(err))
     RunTimers()
@@ -499,6 +499,117 @@ for _, id in ipairs({ "stable", "pick", "travel", "learn", "trainer", "teach" })
 end
 ns.UI.RefreshGuide()
 ns.Guide.Stop(true)
+
+-- the skill list window
+local LW
+ns.UI.HideList()
+SlashCmdList["EASYPETMOVES"]("list"); RunTimers()
+LW = EasyPetMovesList
+check(LW and LW.shown, "/epm list opens the skill list")
+check(LW.tab == "learn", "opens on the Learnable tab when there's something to learn")
+check(LW.skillRows[1].shown and LW.skillRows[1].st, "learnable rows listed")
+local firstSt = LW.skillRows[1].st
+check(firstSt.state == "new" or firstSt.state == "waiting", "first row is learnable (" .. tostring(firstSt.state) .. ")")
+check(LW.d.title.text == LW.ability, "details show the selected skill")
+LW.tabs[2].scripts.OnClick(LW.tabs[2])
+check(LW.tab == "all" and #LW.rowsData == 32, "All tab lists all 32 skills")
+check(LW.leftNote.text:find("of 32"), "scroll note on All: " .. tostring(LW.leftNote.text))
+LW.skills.scripts.OnMouseWheel(LW.skills, -1)
+check(LW.offset == 2, "skill list scrolls")
+-- pick Dash (pet level 30): not startable at 16
+SlashCmdList["EASYPETMOVES"]("list dash"); RunTimers()
+check(LW.shown and LW.ability == "Dash" and LW.rank == 1, "/epm list dash opens on Dash")
+check(not LW.start.shown, "no Start guide for a rank above your level")
+check(LW.d.note.text:find("needs level 30"), "says the level: " .. tostring(LW.d.note.text))
+check(LW.d.chip[1].shown and LW.d.chip[#D.abilities["Dash"].ranks].shown and not LW.d.chip[12].shown, "a chip per rank")
+-- Bite: known R2, R3 learnable at 16
+ns.Unignore("Bite")
+ns.SetKnown("Bite", 2, "test")
+ns.UI.ShowList("Bite")
+check(LW.ability == "Bite" and LW.rank == 3, "Bite opens on rank 3 (" .. tostring(LW.rank) .. ")")
+check(LW.start.shown and LW.start.label.text == "Start guide", "Start guide shown for Bite 3")
+check(LW.d.beastRows[1].shown and LW.d.beastRows[1].usable, "beasts for Bite 3 listed")
+check(LW.beastId == LW.d.beastRows[1].beast.id, "first beast preselected")
+LW.d.chip[1].scripts.OnClick(LW.d.chip[1])
+check(LW.rank == 1 and LW.start.label.text == "Teach it to my pet", "a known rank offers teaching only")
+check(not LW.known.shown, "no I know it for a known rank")
+LW.d.chip[3].scripts.OnClick(LW.d.chip[3])
+-- pick another beast, then start: the guide uses it
+local pickRow
+for i = 2, #LW.d.beastRows do
+    local row = LW.d.beastRows[i]
+    if row.shown and row.usable then pickRow = row; break end
+end
+if pickRow then
+    pickRow.scripts.OnClick(pickRow)
+    check(LW.beastId == pickRow.beast.id, "clicking a beast selects it")
+end
+local chosen = LW.beastId
+LW.start.scripts.OnClick(LW.start); RunTimers()
+check(ns.char.guide and ns.char.guide.ability == "Bite" and ns.char.guide.rank == 3, "Start guide starts Bite 3")
+check(ns.char.guide.beastId == chosen, "with the chosen beast")
+check(not LW.shown, "the list closes when a guide starts")
+ns.UI.ShowList("Bite")
+check(ns.SkillStatus("Bite").state == "guide" and LW.start.label.text == "Show guide", "running guide: Show guide")
+ns.Guide.Stop(true)
+-- ignore / stop ignoring
+LW.ignore.scripts.OnClick(LW.ignore)
+check(ns.SkillStatus("Bite").ignored and ns.char.dismissed["Bite"] == #D.abilities["Bite"].ranks, "Ignore skips every rank")
+check(LW.ignore.label.text == "Stop ignoring", "button turns into Stop ignoring")
+local biteSeen = false
+for _, c in ipairs(ns.Candidates()) do if c.ability == "Bite" then biteSeen = true end end
+check(not biteSeen, "an ignored skill isn't announced")
+LW.tabs[3].scripts.OnClick(LW.tabs[3])
+local onIgnored = false
+for _, st in ipairs(LW.rowsData) do if st.ability == "Bite" then onIgnored = true end end
+check(onIgnored, "Bite is on the Ignored tab")
+ns.RemindInZone("Claw", 1, { "Mulgore" })
+LW.tabs[3].scripts.OnClick(LW.tabs[3])
+local clawRow
+for i, row in ipairs(LW.skillRows) do if row.st and row.st.ability == "Claw" then clawRow = row end end
+check(clawRow and clawRow.status.text == "in Mulgore", "zone reminders are on the Ignored tab too")
+ns.UI.ShowList("Bite")
+LW.ignore.scripts.OnClick(LW.ignore)
+check(ns.char.dismissed["Bite"] == nil and not ns.SkillStatus("Bite").ignored, "Stop ignoring")
+ns.Unignore("Claw")
+check(ns.char.waiting["Claw"] == nil, "Stop ignoring drops the zone reminder")
+-- I know it
+ns.UI.ShowList("Bite")
+LW.known.scripts.OnClick(LW.known)
+check(ns.KnownRank("Bite") == 3, "I know rank 3 marks it known")
+ns.UI.ShowList("Bite")
+check(LW.rank == 4 or not LW.start.shown or LW.rank == 3, "after marking known the list moves on")
+-- trainer skill
+ns.UI.ShowList("Growl")
+check(not LW.d.beasts.shown and LW.d.note.text:find("pet trainers"), "trainer skills say where")
+-- toggling
+SlashCmdList["EASYPETMOVES"]("list")
+check(not LW.shown, "/epm list toggles it closed")
+-- the pop-up links to it
+ns.UI.ShowPopup(ns.Candidates()[1], 3)
+check(EasyPetMovesPopup.more.label.text == "+3 more: see the list", "pop-up link: " .. tostring(EasyPetMovesPopup.more.label.text))
+EasyPetMovesPopup.more.scripts.OnClick(EasyPetMovesPopup.more)
+check(LW.shown and not EasyPetMovesPopup.shown, "pop-up link opens the list")
+LW:Hide()
+
+-- minimap button
+local MB = EasyPetMovesMinimapButton
+check(MB and MB.shown and MB.parent == Minimap, "minimap button on the minimap")
+MB.scripts.OnClick(MB, "LeftButton"); RunTimers()
+check(LW.shown, "minimap click opens the skill list")
+MB.scripts.OnClick(MB, "LeftButton"); RunTimers()
+check(not LW.shown, "and closes it")
+local ok = pcall(MB.scripts.OnClick, MB, "RightButton")
+check(ok, "right-click opens settings without errors")
+ok = pcall(MB.scripts.OnEnter, MB)
+check(ok, "minimap tooltip")
+SlashCmdList["EASYPETMOVES"]("minimap")
+check(not MB.shown and ns.db.minimapButton == false, "/epm minimap hides it")
+SlashCmdList["EASYPETMOVES"]("minimap")
+check(MB.shown, "/epm minimap shows it again")
+EasyPetMoves_OnAddonCompartmentClick(nil, "LeftButton"); RunTimers()
+check(LW.shown, "addon compartment opens the list")
+LW:Hide()
 
 -- other classes: completely silent
 W.class = "MAGE"; W.chat = {}

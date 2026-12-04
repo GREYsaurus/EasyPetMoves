@@ -107,6 +107,9 @@ local function Build(panel)
     y = Checkbox(panel, L["Show the waypoint on the world map"], y, "mapPin", navApply)
     y = Checkbox(panel, L["Show the waypoint on the minimap"], y, "minimapPin", navApply)
     y = Checkbox(panel, L["Also set the game's own map pin (replaces a pin you placed)"], y, "nativePin")
+    y = Checkbox(panel, L["Show the Easy Pet Moves button on the minimap"], y, "minimapButton", function()
+        if ns.UI then ns.UI.UpdateMinimapButton() end
+    end)
     y = Checkbox(panel, L["Use Questie's spawn points for beasts without coordinates (if Questie is installed)"], y, "useQuestie")
 
     y = y - 8
@@ -121,8 +124,9 @@ local function Build(panel)
     PushButton(panel, L["Show guide"], 20, y, 110, function()
         if ns.Guide.Active() then ns.UI.ShowGuide(true) else ns.Print(L["No guide is running. Try /epm list."]) end
     end)
-    PushButton(panel, L["What can I learn?"], 136, y, 140, function() ns.Check("manual") end)
-    PushButton(panel, L["Discord"], 282, y, 90, function()
+    PushButton(panel, L["Skill list"], 136, y, 110, function() ns.UI.ShowList() end)
+    PushButton(panel, L["What can I learn?"], 252, y, 140, function() ns.Check("manual") end)
+    PushButton(panel, L["Discord"], 398, y, 90, function()
         ns.UI.ShowCopy(L["Join our Discord"], ns.DISCORD, L["Bug reports, ideas, help and release notes. Press Ctrl+C to copy the link."])
     end)
     y = y - 34

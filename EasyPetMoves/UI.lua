@@ -250,9 +250,14 @@ local function CreatePopup()
     f.petBar:SetPoint("TOPLEFT", f.pet, "TOPLEFT", -8, 1)
     f.petBar:SetPoint("BOTTOMLEFT", f.pet, "BOTTOMLEFT", -8, -1)
 
-    f.more = FS(f, 10, C.muted)
-    f.more:SetPoint("TOPLEFT", f.pet, "BOTTOMLEFT", -8, -7)
-    f.more:SetPoint("RIGHT", -PAD, 0)
+    -- "+3 more skills": opens the skill list
+    f.more = Button(f, "", 120, function()
+        f:Hide()   -- counts as "Remind me later" for this one
+        UI.ShowList()
+    end)
+    f.more.label:SetFont(FONT, 11, "")
+    f.more:SetPoint("TOPLEFT", f.pet, "BOTTOMLEFT", -13, -3)
+    f.more.tip = L["Every pet skill: what you can learn, where, and the ones you've ignored."]
 
     f.start = Button(f, L["Start guide"], 120, function()
         local c = f.cand
@@ -348,7 +353,7 @@ function UI.ShowPopup(cand, others)
     f.pet:SetTextColor(col[1], col[2], col[3])
     f.petBar:SetColorTexture(col[1], col[2], col[3], 0.8)
 
-    f.more:SetText(others and others > 0 and string.format(L["+%d more: /epm list"], others) or "")
+    f.more:SetLabel(others and others > 0 and string.format(L["+%d more: see the list"], others) or L["See all pet skills"])
 
     -- layout: buttons in the footer, the optional "skip" link just above the hairline
     local showSkip, showThere = status == "can", f.zones ~= nil
@@ -361,7 +366,7 @@ function UI.ShowPopup(cand, others)
     f.pet:SetPoint("TOPLEFT", hasWarn and f.warn or f.how, "BOTTOMLEFT", 8, -8)
     f.pet:SetPoint("RIGHT", -PAD, 0)
     local textH = f.head:GetStringHeight() + 3 + f.effect:GetStringHeight() + 8 + f.how:GetStringHeight()
-        + warnH + 8 + f.pet:GetStringHeight() + (others and others > 0 and (7 + f.more:GetStringHeight()) or 0)
+        + warnH + 8 + f.pet:GetStringHeight() + 3 + 20
     local skipH = (showSkip or showThere) and 22 or 0
     f:SetHeight(HEADER_H + 2 + textH + 10 + skipH + 32)
     f.start:ClearAllPoints(); f.later:ClearAllPoints(); f.dismiss:ClearAllPoints()
@@ -634,6 +639,661 @@ function UI.RefreshGuide()
     if g.step > 1 then f.stop:SetPoint("LEFT", f.back, "RIGHT", 4, 0) else f.stop:SetPoint("BOTTOMLEFT", PAD - 5, 6) end
     f.next:SetLabel(g.step >= #g.steps and L["Done"] or L["Next"])
     f:SetHeight(HEADER_H + 2 + f.step:GetStringHeight() + 5 + f.body:GetStringHeight() + warnH + listH + 12 + 22 + 32)
+end
+
+---------------------------------------------------------------------------------------------
+-- The skill list: every pet skill on the left, the chosen one on the right with its ranks,
+-- the beasts that teach the chosen rank, and buttons to start a guide or ignore it.
+---------------------------------------------------------------------------------------------
+
+local list
+local LIST_W, LIST_H = 580, 480
+local LEFT_W = 200          -- skill column
+local RX = LEFT_W + 12      -- right column's left edge
+local SKILL_ROWS = 21
+local BEAST_POOL = 16
+local TABS = { { "learn", L["Learnable"] }, { "all", L["All"] }, { "ignored", L["Ignored"] } }
+
+local STATE_ORDER = { guide = 1, new = 2, waiting = 3, ignored = 4, known = 5, later = 6, max = 7 }
+
+-- the short status on the right of a skill row, and its colour
+local function RowStatus(st, tab)
+    if tab == "ignored" then
+        if st.waiting then return string.format(L["in %s"], st.waiting.zones and st.waiting.zones[1] or "?"), WARN end
+        if st.ignored then return L["ignored"], C.muted end
+        return string.format(L["skipped R%d"], st.dismissed or 0), C.muted
+    end
+    local s = st.state
+    if s == "guide" then return L["guide"], GOLD end
+    if s == "new" then return string.format(L["R%d now"], st.best), st.inZone and C.here or GOLD end
+    if s == "waiting" then return string.format(L["R%d, reminder"], st.best), WARN end
+    if s == "ignored" then return L["ignored"], C.muted end
+    if s == "max" then return string.format(L["R%d, all"], st.known), C.muted end
+    if s == "known" then
+        return st.nextLevel and string.format(L["R%d · next at %d"], st.known, st.nextLevel) or string.format(L["R%d"], st.known), C.muted
+    end
+    return st.nextLevel and string.format(L["level %d"], st.nextLevel) or "", C.muted
+end
+
+local function InTab(st, tab)
+    if tab == "learn" then return st.state == "guide" or st.state == "new" or st.state == "waiting" end
+    if tab == "ignored" then return st.dismissed ~= nil or st.waiting ~= nil end
+    return true
+end
+
+local function SkillRows(tab)
+    local out = {}
+    for _, name in ipairs(D.order) do
+        local st = ns.SkillStatus(name)
+        if st and InTab(st, tab) then out[#out + 1] = st end
+    end
+    if tab == "learn" then
+        table.sort(out, function(a, b)
+            local oa, ob = STATE_ORDER[a.state] or 9, STATE_ORDER[b.state] or 9
+            if oa ~= ob then return oa < ob end
+            if (a.inZone and 1 or 0) ~= (b.inZone and 1 or 0) then return a.inZone == true end
+            return a.ability < b.ability
+        end)
+    end
+    return out
+end
+
+-- the rank to show when a skill is picked: the one to learn now, else the next one, else the top
+local function DefaultRank(st)
+    local ab = D.abilities[st.ability]
+    if st.best and st.best > st.known then return st.best end
+    return st.next or #ab.ranks
+end
+
+local function NewRow(parent, h)
+    local row = CreateFrame("Button", nil, parent)
+    row:SetHeight(h)
+    row.bg = Fill(row, 1, 1, 1, 0)
+    row.sel = Tex(row, "ARTWORK", GOLD[1], GOLD[2], GOLD[3], 0.9)
+    row.sel:SetWidth(2)
+    row.sel:SetPoint("TOPLEFT", 0, -2)
+    row.sel:SetPoint("BOTTOMLEFT", 0, 2)
+    row.sel:Hide()
+    row.dot = Tex(row, "ARTWORK", C.here[1], C.here[2], C.here[3], 1)
+    row.dot:SetSize(4, 4)
+    row.dot:SetPoint("LEFT", 6, 0)
+    row:SetScript("OnLeave", function(self)
+        self.bg:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], self.selected and 0.08 or 0)
+        GameTooltip:Hide()
+    end)
+    return row
+end
+
+local function SetSelected(row, on)
+    row.selected = on
+    row.sel:SetShown(on)
+    row.bg:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], on and 0.08 or 0)
+end
+
+local function CreateList()
+    local f = Window("EasyPetMovesList", "list", LIST_W, LIST_H, L["Pet skills"], "CENTER", 0, 40)
+    f.tab = "learn"
+    f.offset, f.beastOffset = 0, 0
+
+    -- left: tabs, then the skills
+    f.tabs = {}
+    local prev
+    for i, t in ipairs(TABS) do
+        local b = Button(f, t[2], 60, function()
+            f.tab = t[1]
+            f.offset = 0
+            UI.RefreshList()
+        end)
+        if prev then b:SetPoint("LEFT", prev, "RIGHT", 2, 0) else b:SetPoint("TOPLEFT", PAD - 5, -HEADER_H) end
+        b.key = t[1]
+        b.under = Tex(b, "ARTWORK", GOLD[1], GOLD[2], GOLD[3], 0.9)
+        b.under:SetHeight(1)
+        b.under:SetPoint("BOTTOMLEFT", 5, 1)
+        b.under:SetPoint("BOTTOMRIGHT", -5, 1)
+        f.tabs[i] = b
+        prev = b
+    end
+    local tabLine = Hairline(f, "BORDER", C.line)
+    tabLine:SetPoint("TOPLEFT", PAD, -HEADER_H - 22)
+    tabLine:SetPoint("RIGHT", f, "LEFT", LEFT_W, 0)
+
+    f.skills = CreateFrame("Frame", nil, f)
+    f.skills:SetPoint("TOPLEFT", 6, -HEADER_H - 26)
+    f.skills:SetSize(LEFT_W - 6, SKILL_ROWS * ROW_H)
+    f.skills:EnableMouseWheel(true)
+    f.skills:SetScript("OnMouseWheel", function(_, delta)
+        f.offset = math.max(0, math.min((f.offset or 0) - delta * 2, math.max(0, #(f.rowsData or {}) - SKILL_ROWS)))
+        UI.RefreshList()
+    end)
+    f.skillRows = {}
+    for i = 1, SKILL_ROWS do
+        local row = NewRow(f.skills, ROW_H)
+        row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+        row:SetPoint("RIGHT")
+        row.status = FS(row, 10, C.muted, "RIGHT")
+        row.status:SetPoint("RIGHT", -4, 0)
+        row.status:SetJustifyV("MIDDLE")
+        row.status:SetWordWrap(false)
+        row.name = FS(row, 12, C.title)
+        row.name:SetPoint("LEFT", 14, 0)
+        row.name:SetPoint("RIGHT", row.status, "LEFT", -4, 0)
+        row.name:SetJustifyV("MIDDLE")
+        row.name:SetWordWrap(false)
+        row:SetScript("OnEnter", function(self)
+            if not self.selected then self.bg:SetColorTexture(1, 1, 1, 0.05) end
+        end)
+        row:SetScript("OnClick", function(self)
+            if not self.st then return end
+            f.ability = self.st.ability
+            f.rank = DefaultRank(self.st)
+            f.beastId, f.beastOffset = nil, 0
+            UI.RefreshList()
+        end)
+        f.skillRows[i] = row
+    end
+    f.leftNote = FS(f, 10, C.muted)
+    f.leftNote:SetPoint("TOPLEFT", f.skills, "BOTTOMLEFT", 5, -4)
+    f.leftNote:SetPoint("RIGHT", f, "LEFT", LEFT_W, 0)
+    f.leftNote:SetWordWrap(true)
+
+    local divider = Hairline(f, "BORDER", C.line, true)
+    divider:SetPoint("TOPLEFT", LEFT_W + 2, -HEADER_H)
+    divider:SetPoint("BOTTOMLEFT", LEFT_W + 2, 34)
+
+    -- right: the chosen skill
+    local d = {}
+    f.d = d
+    d.title = FS(f, 15, C.title, "LEFT", HEAD)
+    d.title:SetPoint("TOPLEFT", RX, -HEADER_H - 2)
+    d.title:SetPoint("RIGHT", -PAD, 0)
+    d.sub = FS(f, 11, C.muted)
+    d.sub:SetPoint("TOPLEFT", d.title, "BOTTOMLEFT", 0, -3)
+    d.sub:SetPoint("RIGHT", -PAD, 0)
+    d.sub:SetWordWrap(true)
+    d.status = FS(f, 12, C.body)
+    d.status:SetPoint("TOPLEFT", d.sub, "BOTTOMLEFT", 0, -6)
+    d.status:SetPoint("RIGHT", -PAD, 0)
+    d.status:SetWordWrap(true)
+    d.status:SetSpacing(2)
+
+    -- rank chips: 1 2 3 ..., gold = can learn now, green = known, faint = later
+    d.chips = CreateFrame("Frame", nil, f)
+    d.chips:SetPoint("TOPLEFT", d.status, "BOTTOMLEFT", -4, -8)
+    d.chips:SetSize(LIST_W - RX - PAD, 18)
+    d.chipCaption = FS(d.chips, 10, C.caption)
+    d.chipCaption:SetPoint("LEFT", 4, 0)
+    d.chipCaption:SetJustifyV("MIDDLE")
+    d.chipCaption:SetText(L["RANK"])
+    d.chip = {}
+    for i = 1, 12 do
+        local c = CreateFrame("Button", nil, d.chips)
+        c:SetSize(24, 18)
+        c:SetPoint("LEFT", 40 + (i - 1) * 25, 0)
+        c.bg = Fill(c, 1, 1, 1, 0.04)
+        c.label = FS(c, 11, C.muted, "CENTER")
+        c.label:SetPoint("CENTER", 0, 0)
+        c.label:SetJustifyV("MIDDLE")
+        c.label:SetText(tostring(i))
+        c.under = Tex(c, "ARTWORK", GOLD[1], GOLD[2], GOLD[3], 1)
+        c.under:SetHeight(2)
+        c.under:SetPoint("BOTTOMLEFT")
+        c.under:SetPoint("BOTTOMRIGHT")
+        c:SetScript("OnEnter", function(self) self.bg:SetColorTexture(1, 1, 1, 0.12) end)
+        c:SetScript("OnLeave", function(self) self.bg:SetColorTexture(1, 1, 1, 0.04) end)
+        c:SetScript("OnClick", function(self)
+            f.rank = self.rank
+            f.beastId, f.beastOffset = nil, 0
+            UI.RefreshList()
+        end)
+        d.chip[i] = c
+    end
+
+    d.rankInfo = FS(f, 12, C.title)
+    d.rankInfo:SetPoint("TOPLEFT", d.chips, "BOTTOMLEFT", 4, -8)
+    d.rankInfo:SetPoint("RIGHT", -PAD, 0)
+    d.rankInfo:SetWordWrap(true)
+    d.verdict = FS(f, 12, C.body)
+    d.verdict:SetPoint("TOPLEFT", d.rankInfo, "BOTTOMLEFT", 0, -4)
+    d.verdict:SetPoint("RIGHT", -PAD, 0)
+    d.verdict:SetWordWrap(true)
+    d.verdict:SetSpacing(2)
+
+    d.beastCaption = FS(f, 10, C.caption)
+    d.beastCaption:SetPoint("TOPLEFT", d.verdict, "BOTTOMLEFT", 0, -10)
+    d.beastCaption:SetPoint("RIGHT", -PAD, 0)
+    d.beasts = CreateFrame("Frame", nil, f)
+    d.beasts:SetPoint("TOPLEFT", d.beastCaption, "BOTTOMLEFT", -5, -3)
+    d.beasts:SetPoint("RIGHT", -6, 0)
+    d.beasts:SetHeight(ROW_H)
+    d.beasts:EnableMouseWheel(true)
+    d.beasts:SetScript("OnMouseWheel", function(_, delta)
+        f.beastOffset = math.max(0, math.min((f.beastOffset or 0) - delta, math.max(0, #(f.beastData or {}) - (f.beastRowsShown or 1))))
+        UI.RefreshList()
+    end)
+    d.beastRows = {}
+    for i = 1, BEAST_POOL do
+        local row = NewRow(d.beasts, ROW_H)
+        row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+        row:SetPoint("RIGHT")
+        row.zone = FS(row, 11, C.muted, "RIGHT")
+        row.zone:SetPoint("RIGHT", -5, 0)
+        row.zone:SetWidth(130)
+        row.zone:SetJustifyV("MIDDLE")
+        row.zone:SetWordWrap(false)
+        row.lvl = FS(row, 11, C.muted, "RIGHT")
+        row.lvl:SetPoint("RIGHT", row.zone, "LEFT", -6, 0)
+        row.lvl:SetWidth(36)
+        row.lvl:SetJustifyV("MIDDLE")
+        row.name = FS(row, 12, C.title)
+        row.name:SetPoint("LEFT", 14, 0)
+        row.name:SetPoint("RIGHT", row.lvl, "LEFT", -4, 0)
+        row.name:SetJustifyV("MIDDLE")
+        row.name:SetWordWrap(false)
+        row:SetScript("OnEnter", function(self)
+            if not self.selected then self.bg:SetColorTexture(1, 1, 1, 0.05) end
+            RowTooltip(self)
+        end)
+        row:SetScript("OnClick", function(self)
+            if self.beast and self.usable then
+                f.beastId = self.beast.id
+                UI.RefreshList()
+            end
+        end)
+        d.beastRows[i] = row
+    end
+    d.note = FS(f, 10, C.muted)
+    d.note:SetPoint("TOPLEFT", d.beasts, "BOTTOMLEFT", 5, -4)
+    d.note:SetPoint("RIGHT", -PAD, 0)
+    d.note:SetWordWrap(true)
+
+    -- footer
+    f.options = Button(f, L["Settings"], 70, function()
+        f:Hide()   -- it sits above the settings window otherwise
+        if ns.Options then ns.RunOOC(ns.Options.Open) end
+    end)
+    f.options:SetPoint("BOTTOMLEFT", PAD - 5, 6)
+    f.start = Button(f, L["Start guide"], 90, function()
+        local ab, rank = f.ability, f.rank
+        local g = ns.char.guide
+        if g and g.ability == ab and g.rank == rank then
+            if ns.Guide.Paused() then ns.Guide.Unpause() else UI.ShowGuide(true) end
+            return
+        end
+        f:Hide()
+        ns.Guide.Start(ab, rank, nil, f.beastId)
+    end, true)
+    f.start:SetPoint("BOTTOMLEFT", RX - 5, 6)
+    f.ignore = Button(f, L["Ignore"], 70, function()
+        local st = ns.SkillStatus(f.ability)
+        if st.dismissed or st.waiting then
+            ns.Unignore(f.ability)
+            ns.Print(string.format(L["%s can be announced again."], f.ability))
+        else
+            ns.Ignore(f.ability)
+            ns.Print(string.format(L["%s won't be announced. It's on the Ignored tab of the skill list."], f.ability))
+        end
+    end)
+    f.known = Button(f, L["I know it"], 90, function()
+        ns.SetKnown(f.ability, f.rank, "list")
+        ns.Print(string.format(L["Marked %s rank %d as known."], f.ability, ns.KnownRank(f.ability)))
+    end)
+    f.known.tip = L["For a rank you learned before you installed the addon. Opening Beast Training also reads them."]
+
+    if UISpecialFrames then table.insert(UISpecialFrames, "EasyPetMovesList") end
+    return f
+end
+
+-- ability (optional): open on that skill. Without it the window toggles.
+function UI.ShowList(ability)
+    list = list or CreateList()
+    if list:IsShown() and not ability then
+        list:Hide()
+        return
+    end
+    if ability then
+        local st = ns.SkillStatus(ability)
+        if st then
+            list.ability, list.rank, list.beastId, list.beastOffset = ability, DefaultRank(st), nil, 0
+            if not InTab(st, list.tab) then list.tab = "all" end
+        end
+    elseif not list.ability then
+        list.tab = #SkillRows("learn") > 0 and "learn" or "all"
+    end
+    list:Show()
+    list:Raise()
+    UI.RefreshList()
+end
+
+function UI.HideList()
+    if list then list:Hide() end
+end
+
+function UI.RefreshList()
+    local f = list
+    if not f or not f:IsShown() or not ns.char then return end
+
+    for _, b in ipairs(f.tabs) do
+        local col = b.key == f.tab and GOLD or C.muted
+        b.under:SetShown(b.key == f.tab)
+        b.label:SetTextColor(col[1], col[2], col[3])
+    end
+
+    -- left column
+    local rows = SkillRows(f.tab)
+    f.rowsData = rows
+    if not f.ability or not D.abilities[f.ability] then
+        local first = rows[1] or ns.SkillStatus(D.order[1])
+        f.ability, f.rank = first.ability, DefaultRank(first)
+    end
+    f.offset = math.max(0, math.min(f.offset or 0, math.max(0, #rows - SKILL_ROWS)))
+    for i = 1, SKILL_ROWS do
+        local row = f.skillRows[i]
+        local st = rows[i + f.offset]
+        row.st = st
+        if st then
+            row.name:SetText(st.ability)
+            local text, col = RowStatus(st, f.tab)
+            row.status:SetText(text)
+            row.status:SetTextColor(col[1], col[2], col[3])
+            row.dot:SetShown(st.state == "new" and st.inZone == true)
+            SetSelected(row, st.ability == f.ability)
+            row:Show()
+        else
+            row:Hide()
+        end
+    end
+    local leftNote
+    if #rows == 0 then
+        leftNote = f.tab == "ignored" and L["Nothing ignored. Ignore a skill on the right, or Dismiss it on the pop-up."]
+            or L["Nothing new to learn at your level right now. See the All tab."]
+    elseif #rows > SKILL_ROWS then
+        leftNote = string.format(L["%d-%d of %d, scroll"], f.offset + 1, math.min(#rows, f.offset + SKILL_ROWS), #rows)
+    else
+        leftNote = string.format(L["%d skills"], #rows)
+    end
+    f.leftNote:SetText(leftNote)
+
+    -- right column
+    local d = f.d
+    local ab = D.abilities[f.ability]
+    local st = ns.SkillStatus(f.ability)
+    local nRanks = #ab.ranks
+    f.rank = math.max(1, math.min(f.rank or 1, nRanks))
+    local r = ab.ranks[f.rank]
+    local level = ns.PlayerLevel()
+
+    d.title:SetText(f.ability)
+    local fam = ab.families == "all" and L["every family"] or table.concat(ab.families, ", ")
+    d.sub:SetText((ab.source == "trainer" and L["Pet trainer"] or L["Tamed from beasts"]) .. "  ·  " .. fam
+        .. (ab.passive and ("  ·  " .. L["passive"]) or ""))
+
+    local lines = {}
+    lines[1] = st.known > 0 and string.format(L["You know rank %d of %d."], st.known, nRanks)
+        or string.format(L["You don't know it yet (%d ranks)."], nRanks)
+    if st.state == "guide" then
+        lines[#lines + 1] = "|cffffd100" .. L["Your guide is on this skill."] .. "|r"
+    elseif st.best and st.best > st.known then
+        lines[#lines + 1] = string.format(L["Rank %d is ready to learn."], st.best)
+            .. (st.inZone and (" |cff59e673" .. L["A beast that teaches it is in this zone."] .. "|r") or "")
+    elseif st.nextLevel then
+        lines[#lines + 1] = string.format(L["Rank %d opens at level %d."], st.next, st.nextLevel)
+    end
+    if st.waiting then
+        lines[#lines + 1] = "|cffff9e47" .. string.format(L["Reminder set: when you're in %s."], ns.ZoneList(st.waiting.zones or {})) .. "|r"
+    elseif st.ignored then
+        lines[#lines + 1] = "|cffff9e47" .. L["Ignored: never announced."] .. "|r"
+    elseif st.dismissed then
+        lines[#lines + 1] = "|cffff9e47" .. string.format(L["Skipped up to rank %d: higher ranks are still announced."], st.dismissed) .. "|r"
+    end
+    d.status:SetText(table.concat(lines, "\n"))
+
+    for i, c in ipairs(d.chip) do
+        if i <= nRanks then
+            c.rank = i
+            local rr = ab.ranks[i]
+            local col
+            if i <= st.known then col = C.here
+            elseif rr.level <= level and (ab.source == "trainer" or (st.best and i <= st.best)) then col = GOLD
+            else col = C.muted end
+            c.label:SetTextColor(col[1], col[2], col[3])
+            c.under:SetShown(i == f.rank)
+            c:Show()
+        else
+            c:Hide()
+        end
+    end
+
+    local tp = r.tp > 0 and string.format(L["  ·  %d training points"], r.tp) or ""
+    d.rankInfo:SetText(string.format(L["Rank %d"], f.rank) .. "  ·  "
+        .. string.format(L["%s  ·  pet level %d"], r.effect or "", r.level) .. tp)
+    local status, verdict = ns.PetVerdict(f.ability, f.rank)
+    local vcol = VERDICT_COLOR[status] or VERDICT_COLOR.unknown
+    d.verdict:SetText(verdict)
+    d.verdict:SetTextColor(vcol[1], vcol[2], vcol[3])
+
+    -- beasts for the chosen rank: the ones you can tame now first (best first), then the rest
+    local usable, tooHigh, inZone = {}, 0, {}
+    local data = {}
+    f.usable = {}
+    if ab.source == "tame" then
+        usable, tooHigh, inZone = ns.BeastsFor(f.ability, f.rank)
+        for _, b in ipairs(usable) do
+            f.usable[b] = true
+            data[#data + 1] = b
+        end
+        local rest = {}
+        for _, b in ipairs(r.beasts) do
+            if not f.usable[b] then rest[#rest + 1] = b end
+        end
+        table.sort(rest, function(a, b)
+            if a.minLevel ~= b.minLevel then return a.minLevel < b.minLevel end
+            return a.name < b.name
+        end)
+        for _, b in ipairs(rest) do data[#data + 1] = b end
+        local still = false
+        for _, b in ipairs(usable) do if b.id == f.beastId then still = true end end
+        if not still then f.beastId = usable[1] and usable[1].id or nil end
+    else
+        f.beastId = nil
+    end
+    f.beastData = data
+
+    -- room for beast rows: what's left between the text above and the footer
+    local used = HEADER_H + 2 + d.title:GetStringHeight() + 3 + d.sub:GetStringHeight() + 6 + d.status:GetStringHeight()
+        + 8 + 18 + 8 + d.rankInfo:GetStringHeight() + 4 + d.verdict:GetStringHeight() + 10 + 12 + 3
+    local room = LIST_H - used - 34 - 30
+    local shown = math.max(1, math.min(BEAST_POOL, math.floor(room / ROW_H)))
+    f.beastRowsShown = shown
+    f.beastOffset = math.max(0, math.min(f.beastOffset or 0, math.max(0, #data - shown)))
+
+    if ab.source == "trainer" then
+        d.beastCaption:SetText(L["WHERE"])
+        d.beasts:Hide()
+        d.note:SetText(L["Taught by pet trainers. They stand near the hunter trainer in every capital."])
+    else
+        d.beastCaption:SetText(L["TAUGHT BY"])
+        d.beasts:Show()
+        d.beasts:SetHeight(math.max(1, math.min(shown, #data)) * ROW_H)
+        for i = 1, BEAST_POOL do
+            local row = d.beastRows[i]
+            local b = i <= shown and data[i + f.beastOffset] or nil
+            row.beast = b
+            if b then
+                local ok = f.usable[b] == true
+                row.usable = ok
+                row.dot:SetShown(ok and inZone[b] == 1)
+                row.name:SetText(b.name .. ((ok and not ns.BeastSpot(b)) and " |cffff9944?|r" or ""))
+                local nc = ok and C.title or C.muted
+                row.name:SetTextColor(nc[1], nc[2], nc[3])
+                row.lvl:SetText(b.minLevel == b.maxLevel and tostring(b.minLevel) or (b.minLevel .. "-" .. b.maxLevel))
+                local lc = (b.minLevel > level) and WARN or C.muted
+                row.lvl:SetTextColor(lc[1], lc[2], lc[3])
+                row.zone:SetText(b.instance and (b.zone .. " (" .. b.instance .. ")") or b.zone)
+                SetSelected(row, ok and b.id == f.beastId)
+                row:Show()
+            else
+                row:Hide()
+            end
+        end
+        local note = {}
+        if #data > shown then
+            note[#note + 1] = string.format(L["%d-%d of %d, scroll"], f.beastOffset + 1, math.min(#data, f.beastOffset + shown), #data)
+        end
+        if tooHigh > 0 then note[#note + 1] = string.format(L["%d above your level"], tooHigh) end
+        if #data == 0 then note[#note + 1] = L["Petopia lists no beast for this rank yet."] end
+        if #data > 0 and #usable == 0 then note[#note + 1] = L["None you can tame now."] end
+        d.note:SetText(table.concat(note, "  ·  "))
+    end
+
+    -- footer: what Start does depends on the rank
+    local g = ns.char.guide
+    local same = g and g.ability == f.ability and g.rank == f.rank
+    local startable, startLabel, startTip = true, L["Start guide"], nil
+    if same then
+        startLabel = L["Show guide"]
+    elseif st.known >= f.rank then
+        startLabel = L["Teach it to my pet"]
+        startTip = L["You know this rank: the guide only shows how to teach it with Beast Training."]
+    elseif r.level > level or (ab.source == "tame" and #usable == 0) then
+        startable = false
+    else
+        local b = f.beastId and D.beastsById[f.beastId] and D.beastsById[f.beastId][1]
+        startTip = b and string.format(L["Guides you to %s in %s: stable your pet, tame it, learn the skill, teach it."], b.name, b.zone)
+            or L["Stable your pet, tame the beast, learn the skill, teach it."]
+    end
+    if startable and g and not same then
+        startTip = (startTip and (startTip .. " ") or "") .. string.format(L["Replaces your guide for %s."], g.ability)
+    end
+    f.start:SetShown(startable)
+    f.start:SetLabel(startLabel)
+    f.start.tip = startTip
+    if r.level > level then
+        local extra = d.note:GetText() or ""
+        d.note:SetText(string.format(L["Rank %d needs level %d."], f.rank, r.level) .. (extra ~= "" and ("  ·  " .. extra) or ""))
+    end
+
+    local ignoring = st.dismissed ~= nil or st.waiting ~= nil
+    f.ignore:SetLabel(ignoring and L["Stop ignoring"] or L["Ignore"])
+    f.ignore.tip = ignoring and L["Announce this skill again, and drop any zone reminder."]
+        or L["Never announce this skill. It moves to the Ignored tab, where you can undo it."]
+    f.known:SetLabel(string.format(L["I know rank %d"], f.rank))
+    f.known:SetShown(st.known < f.rank)
+
+    f.ignore:ClearAllPoints()
+    if startable then f.ignore:SetPoint("LEFT", f.start, "RIGHT", 6, 0) else f.ignore:SetPoint("BOTTOMLEFT", RX - 5, 6) end
+    f.known:ClearAllPoints()
+    f.known:SetPoint("LEFT", f.ignore, "RIGHT", 6, 0)
+end
+
+---------------------------------------------------------------------------------------------
+-- Minimap button: click the skill list, right-click settings, shift-click the guide.
+-- Drag it around the minimap's edge. Hidden with the option "Show the minimap button".
+---------------------------------------------------------------------------------------------
+
+local mini
+
+local function PlaceMini()
+    if not mini then return end
+    local a = math.rad(ns.db.minimapAngle or 200)
+    local w = Minimap.GetWidth and Minimap:GetWidth()
+    local r = (type(w) == "number" and w > 0 and w or 140) / 2 + 10
+    mini:ClearAllPoints()
+    mini:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * r, math.sin(a) * r)
+end
+
+local function MiniClick(button)
+    if button == "RightButton" then
+        if ns.Options then ns.RunOOC(ns.Options.Open) end
+    elseif IsShiftKeyDown and IsShiftKeyDown() then
+        if not ns.Guide.Active() then return ns.Print(L["No guide is running. Try /epm list."]) end
+        if ns.Guide.Paused() then return ns.Guide.Unpause() end
+        ns.RunOOC(function() UI.ShowGuide() end)
+    else
+        ns.RunOOC(function() UI.ShowList() end)
+    end
+end
+UI.MiniClick = MiniClick
+
+local function MiniTooltip(owner)
+    GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
+    GameTooltip:AddLine("Easy Pet Moves", GOLD[1], GOLD[2], GOLD[3])
+    local n = #SkillRows("learn")
+    GameTooltip:AddLine(n > 0 and string.format(L["%d pet skills to learn now"], n) or L["Nothing new to learn right now."], 1, 1, 1)
+    local g = ns.char and ns.char.guide
+    if g then
+        GameTooltip:AddLine(string.format(L["Guide: %s rank %d"], g.ability, g.rank) .. (g.paused and (" " .. L["(snoozed)"]) or ""), 0.8, 0.8, 0.8)
+    end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(L["Click: skill list"], 0.8, 0.8, 0.8)
+    if g then GameTooltip:AddLine(L["Shift-click: show the guide"], 0.8, 0.8, 0.8) end
+    GameTooltip:AddLine(L["Right-click: settings"], 0.8, 0.8, 0.8)
+    GameTooltip:AddLine(L["Drag: move this button"], 0.8, 0.8, 0.8)
+    GameTooltip:Show()
+end
+
+local function CreateMini()
+    local b = CreateFrame("Button", "EasyPetMovesMinimapButton", Minimap)
+    b:SetSize(31, 31)
+    b:SetFrameStrata("MEDIUM")
+    b:SetFrameLevel(8)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:RegisterForDrag("LeftButton")
+    b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+    local bg = b:CreateTexture(nil, "BACKGROUND")
+    bg:SetSize(20, 20)
+    bg:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+    bg:SetPoint("TOPLEFT", 7, -5)
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(17, 17)
+    icon:SetTexture(ICON)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    icon:SetPoint("TOPLEFT", 7, -6)
+    b.icon = icon
+    local border = b:CreateTexture(nil, "OVERLAY")
+    border:SetSize(53, 53)
+    border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    border:SetPoint("TOPLEFT")
+
+    b:SetScript("OnClick", function(_, button) MiniClick(button) end)
+    b:SetScript("OnEnter", function(self) MiniTooltip(self) end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnDragStart", function(self)
+        GameTooltip:Hide()
+        self:SetScript("OnUpdate", function()
+            local mx, my = Minimap:GetCenter()
+            local cx, cy = GetCursorPosition()
+            local scale = Minimap:GetEffectiveScale()
+            if not (mx and cx and scale) then return end
+            ns.db.minimapAngle = math.deg(math.atan2(cy / scale - my, cx / scale - mx))
+            PlaceMini()
+        end)
+    end)
+    b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+    return b
+end
+
+-- Shows or hides the button to match the option.
+function UI.UpdateMinimapButton()
+    if not ns.isHunter or not ns.db then return end
+    if ns.db.minimapButton then
+        mini = mini or CreateMini()
+        PlaceMini()
+        mini:Show()
+    elseif mini then
+        mini:Hide()
+    end
+end
+
+ns.On("PLAYER_LOGIN", function()
+    if not ns.isHunter then return end
+    local ok, err = pcall(UI.UpdateMinimapButton)
+    if not ok then ns.Debug("minimap button failed:", err) end
+end)
+
+-- The game's addon menu button by the minimap, on clients that have one. Unused elsewhere.
+function EasyPetMoves_OnAddonCompartmentClick(_, button)
+    if not ns.isHunter then return ns.Print(L["This addon is for hunters. It stays hidden on this character."]) end
+    MiniClick(button)
 end
 
 ---------------------------------------------------------------------------------------------

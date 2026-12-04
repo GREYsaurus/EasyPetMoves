@@ -38,6 +38,9 @@ A small movable panel takes you through it:
 
 Steps tick themselves off when the addon can see them happen. There's always a Next button.
 
+### The skill list
+Every pet skill in one window: what you can learn now, every rank, the beasts that teach each rank, and whether your pet can learn it. Click a beast and **Start guide**. An **Ignored** tab keeps the skills you've skipped, with one click to bring them back. Open it from the **minimap button**, `/epm list`, or the pop-up.
+
 ### Its own arrow
 A rotating arrow with distance, a world map pin and a minimap pin. **No TomTom needed**, no libraries. It clears itself when you arrive.
 
@@ -51,7 +54,7 @@ Skills, ranks and beasts come from Petopia Forever (32 skills, 155 ranks, 455 be
 `/epm export` shows the spots you've recorded. Share them on Discord and they ship in the next version.
 
 ### Commands
-`/epm` for the list. The useful ones: `/epm list`, `/epm start bite`, `/epm guide`, `/epm clear`, `/epm options`.
+`/epm` for the list. The useful ones: `/epm list` (the skill list), `/epm start bite`, `/epm guide`, `/epm clear`, `/epm options`.
 
 ### Notes
 - Hunters only. On your other characters it stays completely hidden.

@@ -11,6 +11,7 @@
 ## X-Website: https://github.com/GREYsaurus/EasyPetMoves
 ## X-Discord: https://discord.gg/2e2tkJx5k5
 ## Category: Class
+## AddonCompartmentFunc: EasyPetMoves_OnAddonCompartmentClick
 
 Locales\enUS.lua
 Data.lua

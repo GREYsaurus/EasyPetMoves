@@ -2,7 +2,7 @@
 
 Newest first. One section per version, headed `## <version> (<date>)`, with plain bullets written for players. The newest section is what the Discord release post quotes.
 
-## Unreleased
+## 0.2.0 (2026-12-04)
 
 - New skill list window: every pet skill with its ranks, the beasts that teach each rank and whether your pet can learn it. Click a beast and Start guide to be taken there. Open it with the minimap button, /epm list or the pop-up's "see the list" link.
 - The list's Ignored tab shows skills you've dismissed or ignored and your zone reminders, with Stop ignoring to bring them back.

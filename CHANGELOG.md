@@ -2,6 +2,10 @@
 
 Newest first. One section per version, headed `## <version> (<date>)`, with plain bullets written for players. The newest section is what the Discord release post quotes.
 
+## 0.1.1 (unreleased)
+
+- Fixed: taming the right beast didn't complete the "Go and tame it" step. It now completes when your new pet knows the skill, or is a new pet of a family that teaches it. Getting an old pet out of the stable still doesn't count.
+
 ## 0.1.0 (2026-12-03)
 
 First full release for WoW Forever. For hunters only; other classes never see it.

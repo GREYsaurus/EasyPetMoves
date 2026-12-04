@@ -389,7 +389,7 @@ for _, cmd in ipairs({ "", "list", "toggle", "toggle", "check", "start bite", "g
 end
 -- releasing the pet also completes the stable step (no stable master visited)
 ns.Guide.Stop(true)
-W.pet = { name = "Snips", level = 12, family = "Crab", guid = "Pet-0-1-2-3-3106-0C" }
+W.pet = { name = "Snips", level = 12, family = "Crab", guid = "Pet-0-1-2-3-165189-0C" }; W.petSpells = {}
 ns.Guide.Start("Furious Howl", 1)
 check(ns.Guide.StepId() == "stable", "release test: starts at the stable step")
 check(type(W.hooks.PetAbandon) == "function", "listens for C_PetInfo.PetAbandon")
@@ -398,18 +398,26 @@ Fire("UNIT_PET", "player"); RunTimers()
 check(ns.Guide.StepId() == "stable", "a dismissed pet alone doesn't complete the stable step")
 W.hooks.PetAbandon(); RunTimers()
 check(ns.Guide.StepId() == "pick", "releasing the pet completes the stable step")
--- getting a pet back from the stable is not "tamed it"
+-- getting a pet back from the stable is not "tamed it". Forever pet GUIDs: the id is always
+-- 165189 and the rest changes every time the pet is called.
 ns.Guide.Next()
 check(ns.Guide.StepId() == "travel", "travel after pick")
-W.pet = { name = "Snips", level = 12, family = "Crab", guid = "Pet-0-1-2-3-3106-0C" }
+W.pet = { name = "Snips", level = 12, family = "Crab", guid = "Pet-0-111-1-222-165189-0C" }
 Fire("UNIT_PET", "player"); RunTimers()
-check(ns.Guide.StepId() == "travel", "the pet you had before doesn't complete travel")
-W.pet = { name = "Pinchy", level = 12, family = "Crab", guid = "Pet-0-1-2-3-3106-0D" }
+check(ns.Guide.StepId() == "travel", "the pet you had before (new GUID) doesn't complete travel")
+W.pet = { name = "Pinchy", level = 12, family = "Crab", guid = "Pet-0-333-1-444-165189-0D" }
 Fire("UNIT_PET", "player"); RunTimers()
-check(ns.Guide.StepId() == "travel", "an old stabled pet that doesn't teach it doesn't complete travel")
-W.pet = { name = "Worg", level = 10, family = "Wolf", guid = "Pet-0-1-2-3-1765-0E" }
+check(ns.Guide.StepId() == "travel", "a pet of a family that doesn't teach it doesn't complete travel")
+W.pet = { name = "Wolf", level = 10, family = "Wolf", guid = "Pet-0-555-1-666-165189-0E" }
 Fire("UNIT_PET", "player"); RunTimers()
-check(ns.Guide.StepId() == "learn", "taming a beast that teaches it completes travel")
+check(ns.Guide.StepId() == "learn", "a new pet of a teaching family completes travel (generic GUID)")
+-- and: a pet that already knows the skill completes travel, whatever its name
+ns.Guide.Back()
+check(ns.Guide.StepId() == "travel", "back to travel")
+W.petSpells = { { "Furious Howl", "Rank 1" } }
+Fire("SPELLS_CHANGED"); RunTimers()
+check(ns.Guide.StepId() == "learn", "a pet that knows the skill completes travel")
+W.petSpells = {}
 W.pet = nil
 ns.Guide.Stop(true)
 

@@ -759,7 +759,7 @@ end
 -- The guide
 ---------------------------------------------------------------------------------------------
 -- State lives in ns.char.guide so it survives /reload and logging out:
---   { ability, rank, steps = { "stable", "pick", ... }, step = index, beastId, petGuid, stableSeen }
+--   { ability, rank, steps = { "stable", "pick", ... }, step = index, beastId, knownPets, stableSeen }
 -- Steps: stable (put the current pet away), pick (choose a beast), travel (go and tame it),
 --        learn (fight until you learn the skill), trainer (visit the pet trainer),
 --        teach (teach it to the pet you want with Beast Training).
@@ -817,20 +817,24 @@ end
 
 G.Aim = Aim
 
--- Pets you already had while the guide ran (by GUID), so taking one out of the stable later
--- isn't mistaken for the beast you just tamed.
+-- Pets you already had while the guide ran, so taking one out of the stable later isn't
+-- mistaken for the beast you just tamed. Known by name and family: on Forever a pet's GUID
+-- changes every time it's called and doesn't hold the tamed beast's NPC id (it's always 165189).
+local function PetKey(pet)
+    if not pet then return nil end
+    return (pet.name or "?") .. "|" .. (pet.family or "?")
+end
+
 local function RememberPet(g)
-    local key = Safe(UnitExists, "pet") and (Safe(UnitGUID, "pet") or Safe(UnitName, "pet"))
+    local key = PetKey(ns.PetInfo())
     if key then
-        g.oldPets = g.oldPets or {}
-        g.oldPets[key] = true
+        g.knownPets = g.knownPets or {}
+        g.knownPets[key] = true
     end
 end
 
 local function OldPet(g, key)
-    g.oldPets = g.oldPets or {}
-    if g.petGuid and g.petGuid == key then return true end   -- saved by older versions
-    return g.oldPets[key] == true
+    return g.knownPets ~= nil and g.knownPets[key] == true
 end
 
 -- Does a pet tamed from this NPC teach the guide's rank? nil when the NPC isn't known.
@@ -840,6 +844,16 @@ function G.Teaches(npcId)
     if not r or type(npcId) ~= "number" then return nil end
     for _, b in ipairs(r.beasts) do
         if b.id == npcId then return true end
+    end
+    return false
+end
+
+-- Is this pet family one of the beasts that teach the guide's rank?
+local function TeachingFamily(g, family)
+    local r = D.abilities[g.ability] and D.abilities[g.ability].ranks[g.rank]
+    if not r or not family then return false end
+    for _, b in ipairs(r.beasts) do
+        if b.family == family then return true end
     end
     return false
 end
@@ -1020,18 +1034,23 @@ function G.Poll()
         RememberPet(g)
         if not Safe(UnitExists, "pet") and (g.stableSeen or g.released) then Complete("stable") end
     elseif id == "travel" then
-        -- done when a pet you didn't have before shows up and it's one of the beasts that teach
-        -- this rank. Getting an old pet back from the stable doesn't count.
+        -- Done when your pet knows the skill (a freshly tamed beast keeps its skills), or when a
+        -- pet you didn't have before shows up and it's a beast that teaches it. Getting an old
+        -- pet back from the stable doesn't count.
         local pet = ns.PetInfo()
-        local key = pet and (pet.guid or pet.name)
-        if key and not OldPet(g, key) then
-            local teaches = G.Teaches(pet.npcId)
-            if teaches ~= false then
+        local key = PetKey(pet)
+        if pet and (pet.skills[g.ability] or 0) >= g.rank then
+            Complete("travel")
+        elseif key and not OldPet(g, key) then
+            if G.Teaches(pet.npcId) or TeachingFamily(g, pet.family) then
                 Complete("travel")
             else
-                g.oldPets[key] = true
-                ns.Print(string.format(L["%s doesn't teach %s rank %d. Tame one of the beasts in the guide's list."],
-                    pet.name or L["That pet"], g.ability, g.rank))
+                g.warned = g.warned or {}
+                if not g.warned[key] then
+                    g.warned[key] = true
+                    ns.Print(string.format(L["%s doesn't teach %s rank %d. Tame one of the beasts in the guide's list."],
+                        pet.name or L["That pet"], g.ability, g.rank))
+                end
             end
         end
     elseif id == "pick" then
@@ -1077,6 +1096,7 @@ function G.Resume()
         ns.char.guide = nil
         return
     end
+    g.oldPets, g.petGuid = nil, nil   -- GUID-based, from 0.1.0: those GUIDs change every summon
     if g.paused then
         -- snoozed: stays away until its zone or time; a timed snooze outlives a /reload too
         if g.paused.untilTime then

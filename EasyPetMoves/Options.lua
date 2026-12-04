@@ -97,7 +97,6 @@ local function Build(panel)
     y = Checkbox(panel, L["Show the pop-up when a new skill is available"], y, "popup")
     y = Checkbox(panel, L["Play sounds"], y, "sound")
     y = Checkbox(panel, L["Only announce skills my current pet's family can learn"], y, "onlyMyFamily")
-    y = Checkbox(panel, L["Include pet-trainer skills (Growl, Great Stamina, Natural Armor, resistances)"], y, "includeTrainer")
     y = Checkbox(panel, L["Count beasts inside dungeons and raids as a way to learn a skill"], y, "includeDungeon")
 
     y = Header(panel, L["Arrow and waypoint"], y - 6)

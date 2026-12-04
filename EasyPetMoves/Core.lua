@@ -118,7 +118,6 @@ local DEFAULTS = {
     popup = true,            -- announce new skills in a pop-up
     sound = true,
     onlyMyFamily = false,    -- only announce skills the active pet's family can learn
-    includeTrainer = true,   -- announce pet-trainer skills too (Growl, Great Stamina, ...)
     includeDungeon = false,  -- count beasts inside dungeons and raids as a way to learn a rank
     useQuestie = true,       -- read spawn points from Questie/QuestieDB when installed
     arrowScale = 1,
@@ -142,7 +141,6 @@ local function InitDB()
     db.chars = db.chars or {}          -- per-character progress
     db.seen = db.seen or {}            -- [npcId] = { map, x, y, t }: where you targeted a beast
     db.stables = db.stables or {}      -- stable masters you opened
-    db.petTrainers = db.petTrainers or {}
     db.pos = db.pos or {}              -- frame positions
     ns.db = db
 
@@ -362,7 +360,7 @@ ns.On("PLAYER_TARGET_CHANGED", function()
     if ns.Guide and ns.Guide.OnBeastSeen then ns.Guide.OnBeastSeen(id) end
 end)
 
--- Stable masters and pet trainers you've used: { map, x, y, name }.
+-- Stable masters you've used: { map, x, y, name }.
 local function RememberSpot(list, name)
     local map, x, y = ns.PlayerPos()
     if not map then return end
@@ -434,7 +432,7 @@ end
 
 -- Beast Training and the pet trainer both use the trainer window with trainer type "Pet".
 -- Beast Training (no NPC) lists every pet skill you know; at a trainer NPC the rows marked
--- "used" are the ones you already know.
+-- "used" are the ones you already know. Trainer-only skills aren't in the data and are skipped.
 local function ScanTrainer()
     if not ns.isHunter then return end
     if not (C_Trainer and C_Trainer.GetTrainerType and Enum and Enum.TrainerType) then return end
@@ -455,7 +453,6 @@ local function ScanTrainer()
             end
         end
     end
-    if hasNpc then RememberSpot(ns.db.petTrainers, Safe(UnitName, "npc")) end
     ns.char.scanned = time()
     ns.Debug("Trainer window read:", found, "known pet skills,", hasNpc and "at an NPC" or "Beast Training")
     if ns.Guide then ns.Guide.Poll() end
@@ -584,7 +581,6 @@ function ns.BestRank(ab, level)
     for rank = #ab.ranks, 1, -1 do
         local r = ab.ranks[rank]
         if r.level <= level then
-            if ab.source == "trainer" then return rank end
             for _, b in ipairs(r.beasts) do
                 if BeastUsable(b, level) then return rank end
             end
@@ -624,7 +620,7 @@ function ns.BeastsFor(ability, rank)
 end
 
 -- Zones with a beast for this rank you can tame now (in BeastsFor order), and whether one is
--- in your zone. Trainer skills and ranks with no usable beast give an empty list.
+-- in your zone. Ranks with no usable beast give an empty list.
 function ns.SkillZones(ability, rank)
     local beasts, _, inZone = ns.BeastsFor(ability, rank)
     local zones, seen, here = {}, {}, false
@@ -664,22 +660,20 @@ function ns.Candidates()
     local pet = ns.PetInfo()
     for _, name in ipairs(D.order) do
         local ab = D.abilities[name]
-        if ab.source ~= "trainer" or ns.db.includeTrainer then
-            local rank = ns.BestRank(ab, level)
-            if rank and rank > ns.KnownRank(name) and rank > (ns.char.dismissed[name] or 0) then
-                local petCan = pet and D.FamilyCanLearn(ab, pet.family) or nil
-                if not (ns.db.onlyMyFamily and pet and petCan == false) then
-                    local here = false
-                    if ab.source == "tame" then
-                        for _, b in ipairs(ab.ranks[rank].beasts) do
-                            if BeastUsable(b, level) and ns.BeastInZone(b) then here = true; break end
-                        end
+        local rank = ns.BestRank(ab, level)
+        if rank and rank > ns.KnownRank(name) and rank > (ns.char.dismissed[name] or 0) then
+            local petCan = pet and D.FamilyCanLearn(ab, pet.family) or nil
+            if not (ns.db.onlyMyFamily and pet and petCan == false) then
+                local here = false
+                if ab.source == "tame" then
+                    for _, b in ipairs(ab.ranks[rank].beasts) do
+                        if BeastUsable(b, level) and ns.BeastInZone(b) then here = true; break end
                     end
-                    local score = (here and 100 or 0) + (petCan and 50 or 0)
-                        + (ab.ranks[rank].level == level and 25 or 0)
-                        + (ab.source == "tame" and 5 or 0) + (ab.passive and 0 or 2)
-                    out[#out + 1] = { ability = name, rank = rank, inZone = here, petCan = petCan, score = score }
                 end
+                local score = (here and 100 or 0) + (petCan and 50 or 0)
+                    + (ab.ranks[rank].level == level and 25 or 0)
+                    + (ab.source == "tame" and 5 or 0) + (ab.passive and 0 or 2)
+                out[#out + 1] = { ability = name, rank = rank, inZone = here, petCan = petCan, score = score }
             end
         end
     end
@@ -818,8 +812,7 @@ end
 -- State lives in ns.char.guide so it survives /reload and logging out:
 --   { ability, rank, steps = { "stable", "pick", ... }, step = index, beastId, knownPets, stableSeen }
 -- Steps: stable (put the current pet away), pick (choose a beast), travel (go and tame it),
---        learn (fight until you learn the skill), trainer (visit the pet trainer),
---        teach (teach it to the pet you want with Beast Training).
+--        learn (fight until you learn the skill), teach (teach it to the pet you want with Beast Training).
 
 local G = {}
 ns.Guide = G
@@ -857,9 +850,6 @@ local function Aim()
     elseif id == "stable" then
         local s = ns.NearestSpot(D.stableMasters, ns.db.stables)
         if s then ns.Nav.Set(s.map, s.x, s.y, s.name or L["Stable master"], { keep = true }) else ns.Nav.Clear(true) end
-    elseif id == "trainer" then
-        local s = ns.NearestSpot(D.petTrainers, ns.db.petTrainers)
-        if s then ns.Nav.Set(s.map, s.x, s.y, s.name or L["Pet trainer"], { keep = true }) else ns.Nav.Clear(true) end
     elseif id == "travel" then
         local b = G.Beast()
         local spot = b and ns.BeastSpot(b)
@@ -992,10 +982,7 @@ function G.Start(ability, rank, mode, beastId)
     local steps = {}
     local known = ns.KnownRank(ability) >= rank
     if known or mode == "pet" then
-        if not known and ab.source == "trainer" then steps[#steps + 1] = "trainer" end
         steps[#steps + 1] = "teach"
-    elseif ab.source == "trainer" then
-        steps = { "trainer", "teach" }
     else
         if ns.PetInfo() then steps[#steps + 1] = "stable" end
         steps[#steps + 1] = "pick"
@@ -1113,7 +1100,7 @@ function G.Poll()
         end
     elseif id == "pick" then
         RememberPet(g)
-    elseif id == "learn" or id == "trainer" then
+    elseif id == "learn" then
         if ns.KnownRank(g.ability) >= g.rank then Complete(id) end
     elseif id == "teach" then
         local pet = ns.PetInfo()
@@ -1124,7 +1111,7 @@ end
 function G.OnKnown(ability, rank)
     local g = State()
     if g and g.ability == ability and rank >= g.rank then
-        if g.steps[g.step] == "learn" or g.steps[g.step] == "trainer" then
+        if g.steps[g.step] == "learn" then
             Complete(g.steps[g.step])
         elseif g.steps[g.step] ~= "teach" then
             -- learned early (for example from a different beast): jump to teaching
@@ -1211,12 +1198,6 @@ function G.Describe(id)
         return string.format(L["Learn %s from it"], label),
             L["Fight with your new pet until you see \"You have learned a new spell\". It can take several fights. Tips: let it attack on its own, turn off its other skills (Growl too), and keep it happy."]
             .. "\n" .. L["Prowl and Furious Howl can be learned out of combat by having the pet use them."]
-    elseif id == "trainer" then
-        local s = ns.NearestSpot(D.petTrainers, ns.db.petTrainers)
-        local where = s and string.format(L["The arrow points to %s."], s.name or L["a pet trainer you've used"])
-            or L["I don't know a pet trainer here yet. They stand near the hunter trainer in every capital; ask a guard. I'll remember each one you visit."]
-        return L["Visit a pet trainer"],
-            string.format(L["%s is taught by pet trainers (not the hunter trainer)."], label) .. " " .. where
     elseif id == "teach" then
         local status, verdict = ns.PetVerdict(g.ability, g.rank)
         local known = ns.KnownRank(g.ability) >= g.rank
@@ -1306,16 +1287,10 @@ local function ListAvailable()
     if #list == 0 then return ns.Print(L["Nothing new to learn right now."]) end
     ns.Print(string.format(L["%d pet skills you can learn now:"], #list))
     for _, c in ipairs(list) do
-        local ab = D.abilities[c.ability]
-        local how
-        if ab.source == "trainer" then
-            how = L["pet trainer"]
-        else
-            local beasts = ns.BeastsFor(c.ability, c.rank)
-            local b = beasts[1]
-            how = b and string.format("%s (%d-%d, %s)%s", b.name, b.minLevel, b.maxLevel, b.zone,
-                #beasts > 1 and string.format(L[" +%d more"], #beasts - 1) or "") or "?"
-        end
+        local beasts = ns.BeastsFor(c.ability, c.rank)
+        local b = beasts[1]
+        local how = b and string.format("%s (%d-%d, %s)%s", b.name, b.minLevel, b.maxLevel, b.zone,
+            #beasts > 1 and string.format(L[" +%d more"], #beasts - 1) or "") or "?"
         ns.Print(string.format("  |cffffffff%s R%d|r%s: %s", c.ability, c.rank, c.inZone and L[" |cff40ff40(this zone)|r"] or "", how))
     end
     ns.Print(L["Start one with /epm start <skill>."])
@@ -1332,11 +1307,9 @@ local function Export()
         lines[#lines + 1] = string.format("    [%d] = { map = %d, x = %.1f, y = %.1f, verified = true },  -- %s, %s",
             id, s.map, s.x, s.y, b and b.name or "?", ns.MapName(s.map) or (b and b.zone) or "?")
     end
-    for _, kind in ipairs({ "stables", "petTrainers" }) do
-        for _, s in ipairs(ns.db[kind]) do
-            lines[#lines + 1] = string.format("    -- %s: { map = %d, x = %.1f, y = %.1f, name = %q, verified = true },",
-                kind == "stables" and "D.stableMasters" or "D.petTrainers", s.map, s.x, s.y, s.name or "")
-        end
+    for _, s in ipairs(ns.db.stables) do
+        lines[#lines + 1] = string.format("    -- D.stableMasters: { map = %d, x = %.1f, y = %.1f, name = %q, verified = true },",
+            s.map, s.x, s.y, s.name or "")
     end
     if #lines == 0 then return ns.Print(L["Nothing recorded yet. Target a beast from the data, or open a stable master."]) end
     if ns.UI and ns.UI.ShowCopy then

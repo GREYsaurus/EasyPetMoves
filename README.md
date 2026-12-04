@@ -23,6 +23,7 @@ A hunter pet-skill coach for **WoW Forever** (interface 16001). When you reach a
 ## How it works
 - **When it checks:** on login, when you level up, and when you change zone or subzone.
 - **What counts as available:** Petopia lists the *pet* level each rank needs. A pet can't out-level you and you can't tame a beast above your level, so a rank is offered when your level is at least the rank's level and a beast that teaches it is tameable at your level.
+- **Only skills you tame for.** Skills every pet gets from a pet trainer (Growl, Great Stamina, Natural Armor, resistances) are left out: there is nothing to find.
 - **Only the best rank** of each skill is offered, and never one you already know.
 - **The pop-up's buttons:**
   - **Start guide** opens the guide for that skill.
@@ -41,7 +42,7 @@ Petopia Forever lists each beast's zone and level but not where it stands, and t
 3. Questie's spawn data, if Questie and QuestieDB are installed (optional, read-only)
 4. nothing: the guide names the zone and there is no arrow
 
-The beast list marks beasts with no coordinates with an orange **?**. Stable masters and pet trainers work the same way: the addon remembers each one you open and points you back to it.
+The beast list marks beasts with no coordinates with an orange **?**. Stable masters work the same way: the addon remembers each one you open and points you back to it.
 
 `/epm export` shows everything you've recorded as ready-to-paste `Data.lua` lines. Send them in on Discord and they go into the next release.
 

@@ -668,7 +668,6 @@ Petopia says "No known training source." The addon never announces these.
 ## 4. Things Petopia doesn't say at all
 
 - [ ] The **hunter** level for each rank. Petopia gives the pet level; the addon assumes hunter level >= pet level.
-- [ ] Whether trainer ranks (Growl, Great Stamina, Natural Armor, resistances) need the same hunter level, and what they cost.
 - [ ] Stable master and pet trainer locations. None shipped; the addon remembers each one you open (`/epm export` lists them).
 - [ ] Focus costs and cooldowns (not used by the addon).
 - [ ] Core Hounds: in the game data, none found tameable yet. Bite lists them as a family that can learn it.

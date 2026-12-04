@@ -45,7 +45,7 @@ Every pet skill in one window: what you can learn now, every rank, the beasts th
 A rotating arrow with distance, a world map pin and a minimap pin. **No TomTom needed**, no libraries. It clears itself when you arrive.
 
 ### About the data
-Skills, ranks and beasts come from Petopia Forever (32 skills, 155 ranks, 455 beasts). Petopia doesn't list coordinates, and this addon doesn't make any up. The arrow uses:
+Skills, ranks and beasts come from Petopia Forever (24 skills learned by taming, 108 ranks, 455 beasts; pet-trainer skills like Growl and Great Stamina are left out). Petopia doesn't list coordinates, and this addon doesn't make any up. The arrow uses:
 
 - a spot you've seen the beast at yourself (saved automatically when you target one)
 - Questie's spawn data, if you have Questie installed (optional)

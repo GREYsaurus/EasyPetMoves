@@ -271,7 +271,7 @@ local function CreatePopup()
         f:Hide()
         ns.Guide.Start(c.ability, c.rank, "pet")
     end)
-    f.skip.tip = L["Don't tame anything new: go straight to teaching your current pet with Beast Training (or the pet trainer for trainer skills)."]
+    f.skip.tip = L["Don't tame anything new: go straight to teaching your current pet with Beast Training."]
     f.later = Button(f, L["Remind me later"], 120, function()
         f:Hide()   -- OnHide snoozes
     end)
@@ -323,9 +323,7 @@ function UI.ShowPopup(cand, others)
         f.warn:SetText(string.format(L["You're in %s now, as you asked."], cand.arrived))
         f.warn:SetTextColor(C.here[1], C.here[2], C.here[3])
     end
-    if ab.source == "trainer" then
-        f.how:SetText(L["Taught by pet trainers."])
-    else
+    do
         local zones, here = ns.SkillZones(cand.ability, cand.rank)
         if not here and #zones > 0 then
             f.zones = zones
@@ -1024,7 +1022,7 @@ function UI.RefreshList()
 
     d.title:SetText(f.ability)
     local fam = ab.families == "all" and L["every family"] or table.concat(ab.families, ", ")
-    d.sub:SetText((ab.source == "trainer" and L["Pet trainer"] or L["Tamed from beasts"]) .. "  ·  " .. fam
+    d.sub:SetText(L["Tamed from beasts"] .. "  ·  " .. fam
         .. (ab.passive and ("  ·  " .. L["passive"]) or ""))
 
     local lines = {}
@@ -1053,7 +1051,7 @@ function UI.RefreshList()
             local rr = ab.ranks[i]
             local col
             if i <= st.known then col = C.here
-            elseif rr.level <= level and (ab.source == "trainer" or (st.best and i <= st.best)) then col = GOLD
+            elseif rr.level <= level and st.best and i <= st.best then col = GOLD
             else col = C.muted end
             c.label:SetTextColor(col[1], col[2], col[3])
             c.under:SetShown(i == f.rank)
@@ -1106,11 +1104,7 @@ function UI.RefreshList()
     f.beastRowsShown = shown
     f.beastOffset = math.max(0, math.min(f.beastOffset or 0, math.max(0, #data - shown)))
 
-    if ab.source == "trainer" then
-        d.beastCaption:SetText(L["WHERE"])
-        d.beasts:Hide()
-        d.note:SetText(L["Taught by pet trainers. They stand near the hunter trainer in every capital."])
-    else
+    do
         d.beastCaption:SetText(L["TAUGHT BY"])
         d.beasts:Show()
         d.beasts:SetHeight(math.max(1, math.min(shown, #data)) * ROW_H)

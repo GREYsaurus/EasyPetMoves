@@ -2,6 +2,10 @@
 
 Newest first. One section per version, headed `## <version> (<date>)`, with plain bullets written for players. The newest section is what the Discord release post quotes.
 
+## 0.2.1 (2026-12-04)
+
+- Skills taught by the pet trainer (Growl, Great Stamina, Natural Armor and the resistances) are gone from the pop-up, the skill list and the guide. Every pet can learn them at a pet trainer, so there's nothing for the addon to help find.
+
 ## 0.2.0 (2026-12-04)
 
 - New skill list window: every pet skill with its ranks, the beasts that teach each rank and whether your pet can learn it. Click a beast and Start guide to be taken there. Open it with the minimap button, /epm list or the pop-up's "see the list" link.

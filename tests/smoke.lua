@@ -207,7 +207,7 @@ local D = ns.Data
 local nAb, nRank, nBeast, noSource = 0, 0, 0, 0
 for name, ab in pairs(D.abilities) do
     nAb = nAb + 1
-    check(ab.source == "tame" or ab.source == "trainer", name .. " has a source")
+    check(ab.source == "tame", name .. " is learned by taming")
     local last = 0
     for rank, r in ipairs(ab.ranks) do
         nRank = nRank + 1
@@ -226,7 +226,8 @@ for name, ab in pairs(D.abilities) do
         end
     end
 end
-check(nAb == 32, "32 abilities: 24 tamed + 8 trainer (" .. nAb .. ")")
+check(nAb == 24, "24 abilities, all tamed (" .. nAb .. ")")
+check(D.abilities["Growl"] == nil and D.abilities["Great Stamina"] == nil, "pet-trainer skills are left out")
 print(string.format("data: %d abilities, %d ranks, %d beast entries, %d ranks with no known source", nAb, nRank, nBeast, noSource))
 -- one NPC id must always be the same beast
 for id, list in pairs(D.beastsById) do
@@ -253,7 +254,7 @@ for _, c in ipairs(cands) do byName[c.ability] = c end
 check(byName["Bite"] and byName["Bite"].rank == 2, "Bite rank 2 at level 12")
 check(byName["Furious Howl"] and byName["Furious Howl"].rank == 1, "Furious Howl rank 1 at level 12")
 check(byName["Dash"] == nil, "Dash (pet level 30) is not offered at 12")
-check(byName["Growl"] and byName["Growl"].rank == 2, "Growl rank 2 from the trainer")
+check(byName["Growl"] == nil and byName["Great Stamina"] == nil, "pet-trainer skills are never offered")
 
 -- the login check opens the pop-up
 RunTimers()
@@ -327,7 +328,7 @@ check(ns.KnownRank("Bite") == 2, "learn message with a spell link")
 W.trainerType = 3; W.npc = nil
 W.services = { { "Growl", "used", "Rank 2" }, { "Cower", "available", "Rank 1" }, { "Not A Skill", "available", "" } }
 Fire("TRAINER_UPDATE")
-check(ns.KnownRank("Growl") == 2 and ns.KnownRank("Cower") == 1, "Beast Training window read")
+check(ns.KnownRank("Cower") == 1 and ns.char.known["Growl"] == nil, "Beast Training window read, trainer skills skipped")
 W.trainerType = 0
 W.services = { { "Claw", "available", "Rank 4" } }
 Fire("TRAINER_UPDATE")
@@ -487,13 +488,14 @@ if far then
     W.zone = oldZone
 end
 
--- trainer-skill guide and the "use current pet" path
-ns.Guide.Start("Growl", 3)
-check(ns.char.guide == nil or ns.Guide.StepId() == "trainer" or ns.Guide.StepId() == "teach", "trainer guide starts")
-ns.Guide.Stop(true)
+-- a saved guide for a trainer skill (from an older version) is dropped on load
+ns.char.guide = { ability = "Growl", rank = 3, steps = { "trainer", "teach" }, step = 1 }
+ns.Guide.Resume()
+check(ns.char.guide == nil, "old trainer-skill guide dropped")
+-- the "use current pet" path
 ns.Guide.Start("Claw", 1, "pet")
 check(ns.Guide.StepId() == "teach", "skip-guide path goes straight to teaching")
-for _, id in ipairs({ "stable", "pick", "travel", "learn", "trainer", "teach" }) do
+for _, id in ipairs({ "stable", "pick", "travel", "learn", "teach" }) do
     local t, b = ns.Guide.Describe(id)
     check(type(t) == "string" and type(b) == "string" and #b > 0, "step text: " .. id)
 end
@@ -512,8 +514,8 @@ local firstSt = LW.skillRows[1].st
 check(firstSt.state == "new" or firstSt.state == "waiting", "first row is learnable (" .. tostring(firstSt.state) .. ")")
 check(LW.d.title.text == LW.ability, "details show the selected skill")
 LW.tabs[2].scripts.OnClick(LW.tabs[2])
-check(LW.tab == "all" and #LW.rowsData == 32, "All tab lists all 32 skills")
-check(LW.leftNote.text:find("of 32"), "scroll note on All: " .. tostring(LW.leftNote.text))
+check(LW.tab == "all" and #LW.rowsData == 24, "All tab lists all 24 skills")
+check(LW.leftNote.text:find("of 24"), "scroll note on All: " .. tostring(LW.leftNote.text))
 LW.skills.scripts.OnMouseWheel(LW.skills, -1)
 check(LW.offset == 2, "skill list scrolls")
 -- pick Dash (pet level 30): not startable at 16
@@ -579,9 +581,9 @@ LW.known.scripts.OnClick(LW.known)
 check(ns.KnownRank("Bite") == 3, "I know rank 3 marks it known")
 ns.UI.ShowList("Bite")
 check(LW.rank == 4 or not LW.start.shown or LW.rank == 3, "after marking known the list moves on")
--- trainer skill
+-- trainer skills aren't in the list
 ns.UI.ShowList("Growl")
-check(not LW.d.beasts.shown and LW.d.note.text:find("pet trainers"), "trainer skills say where")
+check(LW.ability ~= "Growl", "no Growl in the list")
 -- toggling
 SlashCmdList["EASYPETMOVES"]("list")
 check(not LW.shown, "/epm list toggles it closed")

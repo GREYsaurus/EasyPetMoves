@@ -12,7 +12,9 @@
 --
 -- Format
 --   D.abilities["Name"] = {
---     source   = "tame" (learn by taming a beast that knows it) or "trainer" (pet trainer NPC),
+--     source   = "tame" (learn by taming a beast that knows it). Skills the pet trainer teaches
+--                (Growl, Great Stamina, Natural Armor, resistances) are left out on purpose: every
+--                pet can learn them at a pet trainer, so there's nothing to find.
 --     families = "all" or a list of family names exactly as the game shows them on enUS,
 --     ranks    = { R(petLevel, trainingPoints, "effect", { beasts }), ... }   -- index = rank
 --   }
@@ -42,47 +44,12 @@ D.coords = {
     -- [1765] = { x = 46.2, y = 71.5, verified = true },  -- example only, not real data
 }
 
--- Stable masters and pet trainers. Same rule: nothing shipped unverified. The addon remembers
--- every stable master and pet trainer you open, per account, and points you back to them.
+-- Stable masters. Same rule: nothing shipped unverified. The addon remembers every stable
+-- master you open, per account, and points you back to them.
 -- { map = uiMapID, x =, y =, name = "", verified = true }
 D.stableMasters = {}
-D.petTrainers = {}
 
 D.abilities = {
-
----------------------------------------------------------------------------------------------
--- Learned from the pet trainer (all families)
----------------------------------------------------------------------------------------------
-["Growl"] = { source = "trainer", families = "all", ranks = {
-    R(1, 0, "Taunt"), R(10, 0, "Taunt"), R(20, 0, "Taunt"), R(30, 0, "Taunt"),
-    R(40, 0, "Taunt"), R(50, 0, "Taunt"), R(60, 0, "Taunt"),
-} },
-["Great Stamina"] = { source = "trainer", families = "all", passive = true, ranks = {
-    R(1, 5, "+3 Stamina"), R(12, 10, "+5 Stamina"), R(18, 15, "+7 Stamina"), R(24, 25, "+10 Stamina"),
-    R(30, 50, "+13 Stamina"), R(36, 75, "+17 Stamina"), R(42, 100, "+21 Stamina"),
-    R(48, 125, "+26 Stamina"), R(54, 150, "+32 Stamina"), R(60, 185, "+40 Stamina"),
-} },
-["Natural Armor"] = { source = "trainer", families = "all", passive = true, ranks = {
-    R(1, 1, "+50 Armor"), R(12, 5, "+100 Armor"), R(18, 10, "+160 Armor"), R(24, 15, "+240 Armor"),
-    R(30, 25, "+330 Armor"), R(36, 50, "+430 Armor"), R(42, 75, "+550 Armor"),
-    R(48, 100, "+675 Armor"), R(54, 125, "+810 Armor"), R(60, 150, "+1000 Armor"),
-} },
-["Arcane Resistance"] = { source = "trainer", families = "all", passive = true, ranks = {
-    R(20, 5, "+30 Arcane Resistance"), R(30, 15, "+60"), R(40, 45, "+90"), R(50, 90, "+120"),
-} },
-["Fire Resistance"] = { source = "trainer", families = "all", passive = true, ranks = {
-    R(20, 5, "+30 Fire Resistance"), R(30, 15, "+60"), R(40, 45, "+90"), R(50, 90, "+120"),
-} },
-["Frost Resistance"] = { source = "trainer", families = "all", passive = true, ranks = {
-    R(20, 5, "+30 Frost Resistance"), R(30, 15, "+60"), R(40, 45, "+90"), R(50, 90, "+120"),
-} },
-["Nature Resistance"] = { source = "trainer", families = "all", passive = true, ranks = {
-    R(20, 5, "+30 Nature Resistance"), R(30, 15, "+60"), R(40, 45, "+90"), R(50, 90, "+120"),
-} },
--- Petopia lists rank 4 at pet level 40 (the other resistances say 50). Probably a typo there.
-["Shadow Resistance"] = { source = "trainer", families = "all", passive = true, ranks = {
-    R(20, 5, "+30 Shadow Resistance"), R(30, 15, "+60"), R(40, 45, "+90"), R(40, 90, "+120"),
-} },
 
 ---------------------------------------------------------------------------------------------
 -- Learned by taming a beast that knows it

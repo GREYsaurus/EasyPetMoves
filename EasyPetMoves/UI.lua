@@ -648,7 +648,7 @@ local list
 local LIST_W, LIST_H = 580, 480
 local LEFT_W = 200          -- skill column
 local RX = LEFT_W + 12      -- right column's left edge
-local SKILL_ROWS = 21
+local SKILL_ROWS = 19
 local BEAST_POOL = 16
 local TABS = { { "learn", L["Learnable"] }, { "all", L["All"] }, { "ignored", L["Ignored"] } }
 
@@ -740,6 +740,7 @@ local function CreateList()
         local b = Button(f, t[2], 60, function()
             f.tab = t[1]
             f.offset = 0
+            f.confirmAll = nil
             UI.RefreshList()
         end)
         if prev then b:SetPoint("LEFT", prev, "RIGHT", 2, 0) else b:SetPoint("TOPLEFT", PAD - 5, -HEADER_H) end
@@ -793,6 +794,32 @@ local function CreateList()
     f.leftNote:SetPoint("TOPLEFT", f.skills, "BOTTOMLEFT", 5, -4)
     f.leftNote:SetPoint("RIGHT", f, "LEFT", LEFT_W, 0)
     f.leftNote:SetWordWrap(true)
+
+    -- one bulk action under the skills: on the Ignored tab "Un-ignore all", elsewhere
+    -- "Ignore what my pet can't learn". Un-ignore all asks for a second click.
+    f.bulk = Button(f, L["Ignore what my pet can't learn"], 180, function(self)
+        if f.tab == "ignored" then
+            if not f.confirmAll then
+                f.confirmAll = true
+                self:SetLabel(L["Click again to un-ignore all"])
+                ns.After(4, function()
+                    if f.confirmAll then f.confirmAll = nil; UI.RefreshList() end
+                end)
+                return
+            end
+            f.confirmAll = nil
+            local n = ns.UnignoreAll()
+            ns.Print(n > 0 and string.format(L["Un-ignored %d skills: they can all be announced again."], n)
+                or L["Nothing was ignored."])
+        else
+            local n, why = ns.IgnoreUnlearnable()
+            if not n then return ns.Print(why) end
+            ns.Print(n > 0 and string.format(L["Ignored %d skills a %s can't learn. Undo on the Ignored tab: Un-ignore all."], n, why)
+                or string.format(L["Nothing new to ignore: every skill a %s can't learn is already ignored."], why))
+        end
+        UI.RefreshList()
+    end)
+    f.bulk:SetPoint("BOTTOMLEFT", PAD - 5, 34)
 
     local divider = Hairline(f, "BORDER", C.line, true)
     divider:SetPoint("TOPLEFT", LEFT_W + 2, -HEADER_H)
@@ -1010,6 +1037,19 @@ function UI.RefreshList()
         leftNote = string.format(L["%d skills"], #rows)
     end
     f.leftNote:SetText(leftNote)
+
+    if f.tab == "ignored" then
+        f.bulk:SetLabel(f.confirmAll and L["Click again to un-ignore all"] or L["Un-ignore all"])
+        f.bulk.tip = L["Every ignored or skipped skill can be announced again, and zone reminders are dropped."]
+        f.bulk:SetShown(#rows > 0)
+    else
+        local pet = ns.PetInfo()
+        f.bulk:SetLabel(L["Ignore what my pet can't learn"])
+        f.bulk.tip = pet and pet.family
+            and string.format(L["Ignores every skill a %s can't learn, so only ones your pet can use are announced. Undo it on the Ignored tab."], pet.family)
+            or L["Call your pet first: this ignores every skill its family can't learn."]
+        f.bulk:Show()
+    end
 
     -- right column
     local d = f.d

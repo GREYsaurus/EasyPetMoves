@@ -594,6 +594,42 @@ EasyPetMovesPopup.more.scripts.OnClick(EasyPetMovesPopup.more)
 check(LW.shown and not EasyPetMovesPopup.shown, "pop-up link opens the list")
 LW:Hide()
 
+-- bulk: ignore what my pet can't learn, un-ignore all
+ns.UI.ShowList()
+LW.tabs[2].scripts.OnClick(LW.tabs[2])
+check(LW.bulk.shown and LW.bulk.label.text == "Ignore what my pet can't learn", "bulk ignore button on the All tab")
+W.pet = nil
+LW.bulk.scripts.OnClick(LW.bulk)
+check(next(ns.char.dismissed) == nil, "no pet: nothing ignored")
+W.pet = { name = "Snips", level = 16, family = "Crab", guid = "Pet-0-1-2-3-165189-0F" }; W.petSpells = {}
+ns.RemindInZone("Bite", 3, { "Mulgore" })
+LW.bulk.scripts.OnClick(LW.bulk)
+local crabCant, crabCan = 0, 0
+for _, name in ipairs(D.order) do
+    if D.FamilyCanLearn(D.abilities[name], "Crab") then
+        if ns.char.dismissed[name] then crabCan = crabCan + 1 end
+    else
+        if ns.char.dismissed[name] == #D.abilities[name].ranks then crabCant = crabCant + 1 end
+    end
+end
+check(ns.char.dismissed["Bite"] == #D.abilities["Bite"].ranks and ns.char.waiting["Bite"] == nil, "a crab can't learn Bite: ignored")
+check(crabCan == 0, "skills a crab can learn stay")
+check(crabCant > 0 and ns.char.dismissed["Claw"] == nil, "ignored " .. crabCant .. " skills, Claw kept")
+for _, c in ipairs(ns.Candidates()) do
+    check(D.FamilyCanLearn(D.abilities[c.ability], "Crab"), "only crab skills announced: " .. c.ability)
+end
+LW.tabs[3].scripts.OnClick(LW.tabs[3])
+check(#LW.rowsData == crabCant, "they're on the Ignored tab")
+check(LW.bulk.shown and LW.bulk.label.text == "Un-ignore all", "Un-ignore all on the Ignored tab")
+ns.RemindInZone("Claw", 1, { "Mulgore" })
+LW.bulk.scripts.OnClick(LW.bulk)
+check(next(ns.char.dismissed) ~= nil and LW.bulk.label.text == "Click again to un-ignore all", "first click asks to confirm")
+LW.bulk.scripts.OnClick(LW.bulk)
+check(next(ns.char.dismissed) == nil and next(ns.char.waiting) == nil, "second click un-ignores all and drops reminders")
+check(#LW.rowsData == 0 and not LW.bulk.shown, "Ignored tab empty, button hidden")
+W.pet = nil
+LW:Hide()
+
 -- minimap button
 local MB = EasyPetMovesMinimapButton
 check(MB and MB.shown and MB.parent == Minimap, "minimap button on the minimap")

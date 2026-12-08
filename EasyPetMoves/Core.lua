@@ -717,6 +717,37 @@ function ns.Unignore(ability)
     ns.ListChanged()
 end
 
+-- Ignore every skill the active pet's family can't learn. Returns how many were newly ignored,
+-- or nil and a reason when there's no pet out or its family can't be read.
+function ns.IgnoreUnlearnable()
+    local pet = ns.PetInfo()
+    if not pet then return nil, L["Call your pet first: I check what its family can learn."] end
+    if not pet.family then return nil, L["Your pet's family couldn't be read, so I can't tell what it can learn."] end
+    local n = 0
+    for _, name in ipairs(D.order) do
+        local ab = D.abilities[name]
+        if D.FamilyCanLearn(ab, pet.family) == false and (ns.char.dismissed[name] or 0) < #ab.ranks then
+            ns.char.dismissed[name] = #ab.ranks
+            ns.char.waiting[name] = nil
+            n = n + 1
+        end
+    end
+    ns.ListChanged()
+    return n, pet.family
+end
+
+-- Clear every ignored or skipped skill and every "Remind me in <zone>". Returns how many.
+function ns.UnignoreAll()
+    local seen = {}
+    for name in pairs(ns.char.dismissed) do seen[name] = true end
+    for name in pairs(ns.char.waiting) do seen[name] = true end
+    local n = 0
+    for _ in pairs(seen) do n = n + 1 end
+    ns.char.dismissed, ns.char.waiting = {}, {}
+    ns.ListChanged()
+    return n
+end
+
 -- Everything the skill list needs to know about one skill:
 --   known   = rank you know (0 = none), best = best rank you can get now (nil = none yet)
 --   next    = the first rank above what you know, and nextLevel = the level it needs

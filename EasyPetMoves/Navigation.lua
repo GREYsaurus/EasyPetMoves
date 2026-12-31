@@ -1,13 +1,9 @@
--- Easy Pet Moves: its own waypoint. A rotating arrow with distance, a world map pin and a
--- minimap pin. No TomTom, no libraries.
---
--- How it works on this client (WoW Forever, modern engine):
+-- Easy Pet Moves: my own waypoint. an arrow with distance, a world map pin and a minimap pin, no TomTom or libraries
 --   position   C_Map.GetBestMapForUnit + C_Map.GetPlayerMapPosition (nil inside instances)
 --   yards      C_Map.GetWorldPosFromMapPos turns map points into world yards
 --   direction  GetPlayerFacing (radians, 0 = north, counter-clockwise; nil where restricted)
 --   minimap    C_Minimap.GetViewRadius gives the minimap's radius in yards
--- Where the client gives no position or facing (instances, restricted areas, some combat
--- situations) the arrow says so and waits; it never errors and never guesses.
+-- without a position or facing (instances, some combat) the arrow says so and waits
 local _, ns = ...
 local L = ns.L
 
@@ -24,9 +20,7 @@ N.target = nil   -- { map, x, y (0-100), title, source, onArrive, nativeSet }
 local arrow, mapPin, mmPin
 local atan2 = math.atan2 or function(y, x) return math.atan(y, x) end
 
----------------------------------------------------------------------------------------------
 -- Geometry
----------------------------------------------------------------------------------------------
 
 -- continentID, worldX (north +), worldY (west +) of a map point (x, y in 0-1), or nil.
 local function World(map, x, y)
@@ -79,9 +73,7 @@ local function Offset()
     return nil, "far"
 end
 
----------------------------------------------------------------------------------------------
 -- The arrow
----------------------------------------------------------------------------------------------
 
 local function SavePos(f, key)
     local point, _, rel, x, y = f:GetPoint(1)
@@ -169,9 +161,7 @@ local function CreateArrow()
     return f
 end
 
----------------------------------------------------------------------------------------------
 -- Pins
----------------------------------------------------------------------------------------------
 
 local function PinTooltip(self)
     if not N.target then return end
@@ -240,7 +230,10 @@ local function EnsureMapPin()
     local acc = 0
     mapPin:SetScript("OnUpdate", function(_, elapsed)
         acc = acc + elapsed
-        if acc > 0.2 then acc = 0; UpdateMapPin() end
+        if acc > 0.2 then
+            acc = 0
+            UpdateMapPin()
+        end
     end)
 end
 N.UpdateMapPin = UpdateMapPin
@@ -268,7 +261,10 @@ local function UpdateMinimapPin(north, west, isYards, facing)
         return
     end
     local radiusYards = ns.Safe(C_Minimap.GetViewRadius)
-    if type(radiusYards) ~= "number" or radiusYards <= 0 then mmPin:Hide(); return end
+    if type(radiusYards) ~= "number" or radiusYards <= 0 then
+        mmPin:Hide()
+        return
+    end
     local r = Minimap:GetWidth() / 2
     local x, y = -west / radiusYards * r, north / radiusYards * r
     if facing and GetCVar and GetCVar("rotateMinimap") == "1" then
@@ -288,9 +284,7 @@ local function UpdateMinimapPin(north, west, isYards, facing)
     mmPin:Show()
 end
 
----------------------------------------------------------------------------------------------
 -- Update loop (runs only while a waypoint is set)
----------------------------------------------------------------------------------------------
 
 local function Arrived()
     local t = N.target
@@ -352,9 +346,7 @@ local function OnUpdate(_, elapsed)
     UpdateMinimapPin(north, west, isYards, facing)
 end
 
----------------------------------------------------------------------------------------------
 -- Public
----------------------------------------------------------------------------------------------
 
 local function SetNative(t)
     if not ns.db.nativePin then return end

@@ -1,9 +1,7 @@
--- Easy Pet Moves: events, saved variables, what you know, what you qualify for, the guide's
--- state machine and the slash commands. No frames are built here (see UI.lua, Navigation.lua).
---
--- Client: WoW Forever, interface 16001 (modern engine). Every game API used here is listed in
--- Blizzard's own Forever API documentation; each call is still guarded, and values that the
--- client may hand back as "secret" (in combat or instances) are checked before use.
+-- Easy Pet Moves: events, saved variables, what I know, what I qualify for, the guide's steps and the slash commands
+-- no frames in here, those are in UI.lua and Navigation.lua
+-- client is WoW Forever, interface 16001 (modern engine). every API call is guarded, and "secret" values (in combat or
+-- instances) get checked before use
 local ADDON, ns = ...
 local L = ns.L
 local D = ns.Data
@@ -15,9 +13,7 @@ ns.WEBSITE = "https://github.com/GREYsaurus/EasyPetMoves"
 
 local PREFIX = "|cffffd100Easy Pet Moves|r: "
 
----------------------------------------------------------------------------------------------
 -- Small helpers
----------------------------------------------------------------------------------------------
 
 function ns.Print(...)
     local n = select("#", ...)
@@ -66,7 +62,7 @@ function ns.After(seconds, fn)
     end
 end
 
--- Events ------------------------------------------------------------------------------------
+-- Events
 local eventFrame = CreateFrame("Frame")
 local handlers = {}
 
@@ -109,9 +105,7 @@ ns.On("PLAYER_REGEN_ENABLED", function()
     end
 end)
 
----------------------------------------------------------------------------------------------
 -- Saved variables
----------------------------------------------------------------------------------------------
 
 local DEFAULTS = {
     enabled = true,          -- the whole addon
@@ -157,9 +151,7 @@ local function InitDB()
     ns.char = char
 end
 
----------------------------------------------------------------------------------------------
 -- Player, zone and position
----------------------------------------------------------------------------------------------
 
 local levelSeen = 0   -- PLAYER_LEVEL_UP arrives before UnitLevel changes
 
@@ -284,10 +276,8 @@ function ns.NpcId(unit)
     return nil
 end
 
----------------------------------------------------------------------------------------------
 -- Where a beast is. Order: hand-verified (Data.lua) > seen by you > Questie > nothing.
 -- Coordinates are 0-100. Nothing is ever estimated.
----------------------------------------------------------------------------------------------
 
 local function QuestieSpot(id)
     if not ns.db.useQuestie then return nil end
@@ -393,9 +383,7 @@ function ns.NearestSpot(...)
     return best
 end
 
----------------------------------------------------------------------------------------------
 -- What you know (the hunter), and what the active pet knows
----------------------------------------------------------------------------------------------
 
 function ns.AbilityByName(name)
     if type(name) ~= "string" then return nil end
@@ -566,9 +554,7 @@ function ns.PetVerdict(ability, rank)
     return "can", string.format(L["Your pet (%s) CAN learn %s."], fam, label) .. cost
 end
 
----------------------------------------------------------------------------------------------
 -- What you qualify for
----------------------------------------------------------------------------------------------
 
 local function BeastUsable(b, level)
     if b.minLevel > level then return false end
@@ -667,7 +653,10 @@ function ns.Candidates()
                 local here = false
                 if ab.source == "tame" then
                     for _, b in ipairs(ab.ranks[rank].beasts) do
-                        if BeastUsable(b, level) and ns.BeastInZone(b) then here = true; break end
+                        if BeastUsable(b, level) and ns.BeastInZone(b) then
+                            here = true
+                            break
+                        end
                     end
                 end
                 local score = (here and 100 or 0) + (petCan and 50 or 0)
@@ -748,12 +737,12 @@ function ns.UnignoreAll()
     return n
 end
 
--- Everything the skill list needs to know about one skill:
---   known   = rank you know (0 = none), best = best rank you can get now (nil = none yet)
---   next    = the first rank above what you know, and nextLevel = the level it needs
+-- everything the skill list needs to know about one skill:
+--   known   = rank I know (0 = none), best = best rank I can get now (nil = none yet)
+--   next    = the first rank above what I know, and nextLevel = the level it needs
 --   state   = "guide" | "new" | "ignored" | "waiting" | "known" | "later" | "max"
 --   dismissed = rank it's skipped up to (or nil), ignored = true when every rank is skipped
---   waiting = the "Remind me in <zone>" entry, inZone = a beast for best is in your zone
+--   waiting = the "Remind me in <zone>" entry, inZone = a beast for best is in my zone
 function ns.SkillStatus(ability)
     local ab = D.abilities[ability]
     if not ab then return nil end
@@ -772,13 +761,21 @@ function ns.SkillStatus(ability)
     end
     local g = ns.char.guide
     local new = st.best and st.best > st.known
-    if g and g.ability == ability then st.state = "guide"
-    elseif st.ignored or (new and st.dismissed and st.dismissed >= st.best) then st.state = "ignored"
-    elseif new and st.waiting then st.state = "waiting"
-    elseif new then st.state = "new"
-    elseif st.known >= #ab.ranks then st.state = "max"
-    elseif st.known > 0 then st.state = "known"
-    else st.state = "later" end
+    if g and g.ability == ability then
+        st.state = "guide"
+    elseif st.ignored or (new and st.dismissed and st.dismissed >= st.best) then
+        st.state = "ignored"
+    elseif new and st.waiting then
+        st.state = "waiting"
+    elseif new then
+        st.state = "new"
+    elseif st.known >= #ab.ranks then
+        st.state = "max"
+    elseif st.known > 0 then
+        st.state = "known"
+    else
+        st.state = "later"
+    end
     return st
 end
 
@@ -837,13 +834,11 @@ function ns.Check(reason)
     if reason == "manual" then ns.Print(L["Nothing new to learn right now."]) end
 end
 
----------------------------------------------------------------------------------------------
 -- The guide
----------------------------------------------------------------------------------------------
--- State lives in ns.char.guide so it survives /reload and logging out:
+-- lives in ns.char.guide so it survives /reload and logging out:
 --   { ability, rank, steps = { "stable", "pick", ... }, step = index, beastId, knownPets, stableSeen }
--- Steps: stable (put the current pet away), pick (choose a beast), travel (go and tame it),
---        learn (fight until you learn the skill), teach (teach it to the pet you want with Beast Training).
+-- steps: stable (put the current pet away), pick (choose a beast), travel (go and tame it),
+--        learn (fight until I learn the skill), teach (teach it to the pet I want with Beast Training)
 
 local G = {}
 ns.Guide = G
@@ -880,7 +875,11 @@ local function Aim()
         ns.Nav.Clear(true)
     elseif id == "stable" then
         local s = ns.NearestSpot(D.stableMasters, ns.db.stables)
-        if s then ns.Nav.Set(s.map, s.x, s.y, s.name or L["Stable master"], { keep = true }) else ns.Nav.Clear(true) end
+        if s then
+            ns.Nav.Set(s.map, s.x, s.y, s.name or L["Stable master"], { keep = true })
+        else
+            ns.Nav.Clear(true)
+        end
     elseif id == "travel" then
         local b = G.Beast()
         local spot = b and ns.BeastSpot(b)
@@ -896,9 +895,8 @@ end
 
 G.Aim = Aim
 
--- Pets you already had while the guide ran, so taking one out of the stable later isn't
--- mistaken for the beast you just tamed. Known by name and family: on Forever a pet's GUID
--- changes every time it's called and doesn't hold the tamed beast's NPC id (it's always 165189).
+-- pets I already had while the guide ran, so taking one out of the stable doesn't look like the beast I just tamed
+-- by name and family. on Forever a pet's GUID changes every time it's called and always has NPC id 165189
 local function PetKey(pet)
     if not pet then return nil end
     return (pet.name or "?") .. "|" .. (pet.family or "?")
@@ -1048,9 +1046,9 @@ end
 local SNOOZE = 15 * 60
 local function Now() return time and time() or (GetTime and GetTime() or 0) end
 
--- The guide's snooze button: put the guide away without losing its progress. When the beast is
--- in another zone it comes back when you get there; otherwise after 15 minutes.
--- State: g.paused = { zones = {...} } or { untilTime = <time()> }.
+-- the guide's snooze button: puts the guide away but keeps its progress. comes back in the beast's zone if that's
+-- somewhere else, otherwise after 15 minutes
+-- g.paused = { zones = {...} } or { untilTime = <time()> }
 function G.Snooze()
     local g = State()
     if not g then return end
@@ -1110,9 +1108,8 @@ function G.Poll()
         RememberPet(g)
         if not Safe(UnitExists, "pet") and (g.stableSeen or g.released) then Complete("stable") end
     elseif id == "travel" then
-        -- Done when your pet knows the skill (a freshly tamed beast keeps its skills), or when a
-        -- pet you didn't have before shows up and it's a beast that teaches it. Getting an old
-        -- pet back from the stable doesn't count.
+        -- done when my pet knows the skill (a freshly tamed beast keeps its skills), or a pet I didn't have before shows up and
+        -- it's a beast that teaches it. getting an old pet back from the stable doesn't count
         local pet = ns.PetInfo()
         local key = PetKey(pet)
         if pet and (pet.skills[g.ability] or 0) >= g.rank then
@@ -1250,9 +1247,8 @@ ns.On("PET_STABLE_SHOW", function()
     local g = State()
     if g then g.stableSeen = true end
 end)
--- Releasing the pet (the stable's Release button or the pet frame's menu) also frees the slot.
--- Both end in C_PetInfo.PetAbandon (older clients: PetAbandon). A post-hook only listens: it
--- runs after Blizzard's call and changes nothing, so it can't taint it.
+-- releasing the pet (stable button or pet frame menu) also frees the slot. both end in C_PetInfo.PetAbandon (older
+-- clients: PetAbandon). only a post-hook, so it can't taint Blizzard's call
 local function OnRelease()
     local g = State()
     if g and g.steps[g.step] == "stable" then
@@ -1270,9 +1266,7 @@ ns.On("PET_STABLE_CLOSED", function() ns.After(0.3, G.Poll) end)
 ns.On("PET_BAR_UPDATE", function() G.Poll() end)
 ns.On("SPELLS_CHANGED", function() G.Poll() end)
 
----------------------------------------------------------------------------------------------
 -- Triggers
----------------------------------------------------------------------------------------------
 
 ns.On("ADDON_LOADED", function(name)
     if name ~= ADDON then return end
@@ -1293,7 +1287,10 @@ end)
 ns.On("PLAYER_LEVEL_UP", function(level)
     if type(level) == "number" and not ns.IsSecret(level) then levelSeen = level end
     snoozeUntil, quietUntil = {}, 0
-    ns.After(2, function() ns.Check("level"); ns.ListChanged() end)
+    ns.After(2, function()
+        ns.Check("level")
+        ns.ListChanged()
+    end)
 end)
 
 ns.On("ZONE_CHANGED_NEW_AREA", function()
@@ -1305,13 +1302,14 @@ ns.On("ZONE_CHANGED_NEW_AREA", function()
     end)
 end)
 
-local function Subzone() ns.After(1, function() G.CheckPause(); ns.Check("subzone") end) end
+local function Subzone() ns.After(1, function()
+    G.CheckPause()
+    ns.Check("subzone")
+end) end
 ns.On("ZONE_CHANGED", Subzone)
 ns.On("ZONE_CHANGED_INDOORS", Subzone)
 
----------------------------------------------------------------------------------------------
 -- Slash commands
----------------------------------------------------------------------------------------------
 
 local function ListAvailable()
     local list = ns.Candidates()
@@ -1379,7 +1377,11 @@ local function Slash(msg)
         ns.Print(string.format("v%s. %s", ns.Version(), L["Commands:"]))
         for _, line in ipairs(HELP) do ns.Print("  " .. line) end
     elseif cmd == "toggle" or cmd == "on" or cmd == "off" then
-        if cmd == "toggle" then ns.db.enabled = not ns.db.enabled else ns.db.enabled = cmd == "on" end
+        if cmd == "toggle" then
+            ns.db.enabled = not ns.db.enabled
+        else
+            ns.db.enabled = cmd == "on"
+        end
         ns.Print(ns.db.enabled and L["Enabled."] or L["Disabled. No announcements until you turn it back on."])
         if not ns.db.enabled and ns.UI and ns.UI.HidePopup then ns.UI.HidePopup() end
     elseif cmd == "list" or cmd == "skills" then

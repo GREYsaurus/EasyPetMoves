@@ -1,6 +1,5 @@
--- Easy Pet Moves: the announcement pop-up, the guide panel and a copy box.
--- All plain (non-secure) frames, so nothing here can taint or hit combat lockdown; Core still
--- opens them through ns.RunOOC so they never appear mid-fight.
+-- Easy Pet Moves: the announcement pop-up, the guide panel and a copy box
+-- all plain frames, nothing secure, so no taint. Core still opens them through ns.RunOOC so they never pop up mid-fight
 local _, ns = ...
 local L = ns.L
 local D = ns.Data
@@ -18,10 +17,7 @@ local C = {
 local WARN = { 1, 0.62, 0.28 }   -- "not in this zone"
 local ICON = "Interface\\Icons\\Ability_Hunter_BeastTraining"
 
----------------------------------------------------------------------------------------------
--- Building blocks. Minimal, but finished: a soft dark gradient panel with a hairline border
--- and a gold accent line, the game's title font, shadowed text, text-only buttons.
----------------------------------------------------------------------------------------------
+-- building blocks: dark gradient panel, hairline border, gold accent line, the game's title font, text-only buttons
 
 local function FS(parent, size, col, justify, face)
     local s = parent:CreateFontString(nil, "OVERLAY")
@@ -60,7 +56,11 @@ end
 -- a 1px hairline, horizontal unless vertical = true
 local function Hairline(parent, layer, col, vertical)
     local t = Tex(parent, layer or "BORDER", col[1], col[2], col[3], col[4] or 1)
-    if vertical then t:SetWidth(1) else t:SetHeight(1) end
+    if vertical then
+        t:SetWidth(1)
+    else
+        t:SetHeight(1)
+    end
     return t
 end
 
@@ -77,7 +77,10 @@ local function Button(parent, text, width, onClick, primary)
         b:SetSize((type(w) == "number" and w > 0) and (w + 10) or (width or 80), 20)
     end
     Size()
-    b.SetLabel = function(self, s) label:SetText(s); Size() end
+    b.SetLabel = function(self, s)
+        label:SetText(s)
+        Size()
+    end
     b:SetScript("OnEnter", function(self)
         label:SetTextColor(1, 1, 1)
         if self.tip then
@@ -144,13 +147,19 @@ local function Window(name, key, width, height, title, dPoint, dx, dy)
     bg:SetAllPoints()
     Gradient(bg, "VERTICAL", 0.03, 0.035, 0.04, 0.92, 0.10, 0.11, 0.12, 0.90)
     for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" } }) do
-        local l = Hairline(f, "BORDER", C.line); l:SetPoint(e[1]); l:SetPoint(e[2])
+        local l = Hairline(f, "BORDER", C.line)
+        l:SetPoint(e[1])
+        l:SetPoint(e[2])
     end
     for _, e in ipairs({ { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
-        local l = Hairline(f, "BORDER", C.line, true); l:SetPoint(e[1]); l:SetPoint(e[2])
+        local l = Hairline(f, "BORDER", C.line, true)
+        l:SetPoint(e[1])
+        l:SetPoint(e[2])
     end
     local accent = Tex(f, "ARTWORK", 1, 1, 1, 1)
-    accent:SetPoint("TOPLEFT"); accent:SetPoint("TOPRIGHT"); accent:SetHeight(1)
+    accent:SetPoint("TOPLEFT")
+    accent:SetPoint("TOPRIGHT")
+    accent:SetHeight(1)
     Gradient(accent, "HORIZONTAL", GOLD[1], GOLD[2], GOLD[3], 0.85, GOLD[1], GOLD[2], GOLD[3], 0)
 
     -- header: small icon, a quiet gold caption, a faint x
@@ -203,9 +212,7 @@ function UI.ResetPositions()
     end
 end
 
----------------------------------------------------------------------------------------------
 -- The announcement pop-up
----------------------------------------------------------------------------------------------
 
 local popup
 
@@ -367,8 +374,11 @@ function UI.ShowPopup(cand, others)
         + warnH + 8 + f.pet:GetStringHeight() + 3 + 20
     local skipH = (showSkip or showThere) and 22 or 0
     f:SetHeight(HEADER_H + 2 + textH + 10 + skipH + 32)
-    f.start:ClearAllPoints(); f.later:ClearAllPoints(); f.dismiss:ClearAllPoints()
-    f.skip:ClearAllPoints(); f.there:ClearAllPoints()
+    f.start:ClearAllPoints()
+    f.later:ClearAllPoints()
+    f.dismiss:ClearAllPoints()
+    f.skip:ClearAllPoints()
+    f.there:ClearAllPoints()
     f.start:SetPoint("BOTTOMLEFT", PAD - 5, 6)
     f.later:SetPoint("LEFT", f.start, "RIGHT", 6, 0)
     f.dismiss:SetPoint("LEFT", f.later, "RIGHT", 6, 0)
@@ -387,9 +397,7 @@ function UI.ShowPopup(cand, others)
     end
 end
 
----------------------------------------------------------------------------------------------
 -- The guide panel
----------------------------------------------------------------------------------------------
 
 local guide
 local ROWS = 5
@@ -525,9 +533,13 @@ local function SetPips(f, n, cur)
             if i <= n then
                 p:ClearAllPoints()
                 p:SetPoint("RIGHT", f.close, "LEFT", -6 - (n - i) * 12, 0)
-                if i < cur then p:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.45)
-                elseif i == cur then p:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
-                else p:SetColorTexture(1, 1, 1, 0.14) end
+                if i < cur then
+                    p:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.45)
+                elseif i == cur then
+                    p:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
+                else
+                    p:SetColorTexture(1, 1, 1, 0.14)
+                end
                 p:Show()
             else
                 p:Hide()
@@ -551,7 +563,11 @@ function UI.ShowGuide(force)
         guide:Hide()
         return
     end
-    if force or not guide:IsShown() then guide:Show() else guide:Hide() end
+    if force or not guide:IsShown() then
+        guide:Show()
+    else
+        guide:Hide()
+    end
     UI.RefreshGuide()
 end
 
@@ -634,15 +650,17 @@ function UI.RefreshGuide()
 
     f.back:SetShown(g.step > 1)
     f.stop:ClearAllPoints()
-    if g.step > 1 then f.stop:SetPoint("LEFT", f.back, "RIGHT", 4, 0) else f.stop:SetPoint("BOTTOMLEFT", PAD - 5, 6) end
+    if g.step > 1 then
+        f.stop:SetPoint("LEFT", f.back, "RIGHT", 4, 0)
+    else
+        f.stop:SetPoint("BOTTOMLEFT", PAD - 5, 6)
+    end
     f.next:SetLabel(g.step >= #g.steps and L["Done"] or L["Next"])
     f:SetHeight(HEADER_H + 2 + f.step:GetStringHeight() + 5 + f.body:GetStringHeight() + warnH + listH + 12 + 22 + 32)
 end
 
----------------------------------------------------------------------------------------------
 -- The skill list: every pet skill on the left, the chosen one on the right with its ranks,
 -- the beasts that teach the chosen rank, and buttons to start a guide or ignore it.
----------------------------------------------------------------------------------------------
 
 local list
 local LIST_W, LIST_H = 580, 480
@@ -743,7 +761,11 @@ local function CreateList()
             f.confirmAll = nil
             UI.RefreshList()
         end)
-        if prev then b:SetPoint("LEFT", prev, "RIGHT", 2, 0) else b:SetPoint("TOPLEFT", PAD - 5, -HEADER_H) end
+        if prev then
+            b:SetPoint("LEFT", prev, "RIGHT", 2, 0)
+        else
+            b:SetPoint("TOPLEFT", PAD - 5, -HEADER_H)
+        end
         b.key = t[1]
         b.under = Tex(b, "ARTWORK", GOLD[1], GOLD[2], GOLD[3], 0.9)
         b.under:SetHeight(1)
@@ -803,7 +825,10 @@ local function CreateList()
                 f.confirmAll = true
                 self:SetLabel(L["Click again to un-ignore all"])
                 ns.After(4, function()
-                    if f.confirmAll then f.confirmAll = nil; UI.RefreshList() end
+                    if f.confirmAll then
+                        f.confirmAll = nil
+                        UI.RefreshList()
+                    end
                 end)
                 return
             end
@@ -941,7 +966,11 @@ local function CreateList()
         local ab, rank = f.ability, f.rank
         local g = ns.char.guide
         if g and g.ability == ab and g.rank == rank then
-            if ns.Guide.Paused() then ns.Guide.Unpause() else UI.ShowGuide(true) end
+            if ns.Guide.Paused() then
+                ns.Guide.Unpause()
+            else
+                UI.ShowGuide(true)
+            end
             return
         end
         f:Hide()
@@ -1090,9 +1119,13 @@ function UI.RefreshList()
             c.rank = i
             local rr = ab.ranks[i]
             local col
-            if i <= st.known then col = C.here
-            elseif rr.level <= level and st.best and i <= st.best then col = GOLD
-            else col = C.muted end
+            if i <= st.known then
+                col = C.here
+            elseif rr.level <= level and st.best and i <= st.best then
+                col = GOLD
+            else
+                col = C.muted
+            end
             c.label:SetTextColor(col[1], col[2], col[3])
             c.under:SetShown(i == f.rank)
             c:Show()
@@ -1129,7 +1162,9 @@ function UI.RefreshList()
         end)
         for _, b in ipairs(rest) do data[#data + 1] = b end
         local still = false
-        for _, b in ipairs(usable) do if b.id == f.beastId then still = true end end
+        for _, b in ipairs(usable) do
+            if b.id == f.beastId then still = true end
+        end
         if not still then f.beastId = usable[1] and usable[1].id or nil end
     else
         f.beastId = nil
@@ -1214,15 +1249,17 @@ function UI.RefreshList()
     f.known:SetShown(st.known < f.rank)
 
     f.ignore:ClearAllPoints()
-    if startable then f.ignore:SetPoint("LEFT", f.start, "RIGHT", 6, 0) else f.ignore:SetPoint("BOTTOMLEFT", RX - 5, 6) end
+    if startable then
+        f.ignore:SetPoint("LEFT", f.start, "RIGHT", 6, 0)
+    else
+        f.ignore:SetPoint("BOTTOMLEFT", RX - 5, 6)
+    end
     f.known:ClearAllPoints()
     f.known:SetPoint("LEFT", f.ignore, "RIGHT", 6, 0)
 end
 
----------------------------------------------------------------------------------------------
 -- Minimap button: click the skill list, right-click settings, shift-click the guide.
 -- Drag it around the minimap's edge. Hidden with the option "Show the minimap button".
----------------------------------------------------------------------------------------------
 
 local mini
 
@@ -1330,10 +1367,8 @@ function EasyPetMoves_OnAddonCompartmentClick(_, button)
     MiniClick(button)
 end
 
----------------------------------------------------------------------------------------------
 -- Copy box (Discord link, exported coordinates). The game can't write to the clipboard, so the
 -- text is shown selected: Ctrl+C copies it.
----------------------------------------------------------------------------------------------
 
 local copy
 
@@ -1366,7 +1401,10 @@ local function CreateCopy()
     end)
     edit:SetScript("OnEscapePressed", function() f:Hide() end)
     edit:SetScript("OnTextChanged", function(self, user)
-        if user and f.text then self:SetText(f.text); self:HighlightText() end
+        if user and f.text then
+            self:SetText(f.text)
+            self:HighlightText()
+        end
     end)
     edit:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
     f.edit = edit

@@ -1,31 +1,20 @@
--- Easy Pet Moves: all pet ability data. This is the only file you need to edit to fix data.
---
--- Source: Petopia Forever, https://www.wow-petopia.com/forever/abilities.php (read 2026-12-02).
--- Petopia notes that much of this was gathered during the limited beta and is still being
--- corrected, so treat it as "best known", not final. NPC ids are the Wowhead Forever ids that
--- Petopia links to (https://www.wowhead.com/forever/npc=<id>).
---
--- IMPORTANT, what "level" means: Petopia lists the PET level a rank needs. A pet can't be a
--- higher level than you and you can't tame a beast above your level, so the addon treats a rank
--- as available to you when your level >= the rank's level AND some beast that teaches it is
--- tameable at your level.
---
--- Format
+-- Easy Pet Moves: all pet ability data. to fix data, this is the only file to touch
+-- source: Petopia Forever, https://www.wow-petopia.com/forever/abilities.php (read 2026-12-02). a lot of it is from the
+-- limited beta and still being corrected, so "best known", not final. NPC ids are the Wowhead Forever ids Petopia links
+-- to (https://www.wowhead.com/forever/npc=<id>)
+-- careful, "level" is the PET level a rank needs. a pet can't be above my level and I can't tame a beast above it, so a
+-- rank is available when my level >= the rank's level AND some beast that teaches it is tameable at my level
 --   D.abilities["Name"] = {
---     source   = "tame" (learn by taming a beast that knows it). Skills the pet trainer teaches
---                (Growl, Great Stamina, Natural Armor, resistances) are left out on purpose: every
---                pet can learn them at a pet trainer, so there's nothing to find.
+--     source   = "tame" (learn by taming a beast that knows it). what the pet trainer teaches (Growl, Great Stamina,
+--                Natural Armor, resistances) is left out on purpose, every pet can learn those there
 --     families = "all" or a list of family names exactly as the game shows them on enUS,
 --     ranks    = { R(petLevel, trainingPoints, "effect", { beasts }), ... }   -- index = rank
 --   }
 --   beast = { npcId, "Name", "Family", minLevel, maxLevel, "Zone", flag }
 --     flag "D" = inside a dungeon, "R" = inside a raid, "?" = Petopia's entry looks wrong
---            (see TODO.md), nil = open world.
---
--- COORDINATES: Petopia has none, so none are shipped. D.coords below takes hand-checked spots.
--- Until a beast has one, the addon uses (in this order): a spot you saw the beast at yourself
--- (saved automatically when you target it), then Questie/QuestieDB spawn data if installed,
--- then no arrow at all, only the zone name. Nothing is ever guessed.
+--            (see TODO.md), nil = open world
+-- coordinates: Petopia has none, so none are shipped. D.coords below is for hand-checked spots. without one it uses a spot
+-- I saw the beast at (saved when I target it), then Questie/QuestieDB if installed, then just the zone name. never a guess
 
 local _, ns = ...
 local D = {}
@@ -37,23 +26,19 @@ local function R(level, tp, effect, beasts)
     return { level = level, tp = tp, effect = effect, beasts = beasts or {} }
 end
 
--- Hand-verified coordinates. [npcId] = { map = uiMapID or nil (nil = resolve from the zone name),
--- x = 0-100, y = 0-100, verified = true }. Paste lines from /epm export here once you've
--- checked them in game. Empty on purpose: see TODO.md.
+-- hand-checked coordinates. [npcId] = { map = uiMapID or nil (nil = from the zone name), x = 0-100, y = 0-100,
+-- verified = true }. paste lines from /epm export here after checking them in game. empty on purpose, see TODO.md
 D.coords = {
     -- [1765] = { x = 46.2, y = 71.5, verified = true },  -- example only, not real data
 }
 
--- Stable masters. Same rule: nothing shipped unverified. The addon remembers every stable
--- master you open, per account, and points you back to them.
+-- stable masters, same rule. the addon remembers every one I open, per account
 -- { map = uiMapID, x =, y =, name = "", verified = true }
 D.stableMasters = {}
 
 D.abilities = {
 
----------------------------------------------------------------------------------------------
 -- Learned by taming a beast that knows it
----------------------------------------------------------------------------------------------
 ["Bite"] = { source = "tame",
     families = { "Bat", "Bear", "Boar", "Carrion Bird", "Cat", "Crocolisk", "Fox", "Gorilla", "Hyena",
                  "Raptor", "Spider", "Tallstrider", "Turtle", "Wind Serpent", "Wolf", "Core Hound" },
@@ -887,10 +872,8 @@ D.abilities = {
 
 }
 
----------------------------------------------------------------------------------------------
 -- Normalise: turn the compact beast rows into named fields and build the lookup tables.
 -- Nothing below needs editing.
----------------------------------------------------------------------------------------------
 D.order = {}          -- ability names, alphabetical
 D.beastsById = {}     -- npcId -> { beast, ... } (one beast can teach several abilities)
 
@@ -913,7 +896,10 @@ for name, ab in pairs(D.abilities) do
             if c and c.verified then b.verified = true end
             r.beasts[i] = b
             local list = D.beastsById[b.id]
-            if not list then list = {}; D.beastsById[b.id] = list end
+            if not list then
+                list = {}
+                D.beastsById[b.id] = list
+            end
             list[#list + 1] = b
         end
     end

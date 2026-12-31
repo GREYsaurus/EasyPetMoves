@@ -53,7 +53,8 @@ local function Slider(parent, label, y, key, min, max, step, fmt, after)
     if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
     local track = s:CreateTexture(nil, "BACKGROUND")
     track:SetColorTexture(1, 1, 1, 0.15)
-    track:SetPoint("LEFT"); track:SetPoint("RIGHT")
+    track:SetPoint("LEFT")
+    track:SetPoint("RIGHT")
     track:SetHeight(4)
     local thumb = s:CreateTexture(nil, "ARTWORK")
     thumb:SetColorTexture(1, 0.82, 0, 1)
@@ -84,7 +85,9 @@ local function PushButton(parent, label, x, y, width, onClick)
 end
 
 local function Build(panel)
-    local navApply = function() if ns.Nav then ns.Nav.ApplySettings() end end
+    local navApply = function()
+        if ns.Nav then ns.Nav.ApplySettings() end
+    end
     local y = -16
     local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, y)
@@ -112,8 +115,12 @@ local function Build(panel)
     y = Checkbox(panel, L["Use Questie's spawn points for beasts without coordinates (if Questie is installed)"], y, "useQuestie")
 
     y = y - 8
-    PushButton(panel, L["Show arrow to move it"], 20, y, 170, function() if ns.Nav then ns.Nav.Preview() end end)
-    PushButton(panel, L["Clear waypoint"], 196, y, 120, function() if ns.Nav then ns.Nav.Clear() end end)
+    PushButton(panel, L["Show arrow to move it"], 20, y, 170, function()
+        if ns.Nav then ns.Nav.Preview() end
+    end)
+    PushButton(panel, L["Clear waypoint"], 196, y, 120, function()
+        if ns.Nav then ns.Nav.Clear() end
+    end)
     PushButton(panel, L["Reset positions"], 322, y, 120, function()
         ns.db.pos = {}
         if ns.UI then ns.UI.ResetPositions() end
@@ -121,7 +128,11 @@ local function Build(panel)
     end)
     y = y - 30
     PushButton(panel, L["Show guide"], 20, y, 110, function()
-        if ns.Guide.Active() then ns.UI.ShowGuide(true) else ns.Print(L["No guide is running. Try /epm list."]) end
+        if ns.Guide.Active() then
+            ns.UI.ShowGuide(true)
+        else
+            ns.Print(L["No guide is running. Try /epm list."])
+        end
     end)
     PushButton(panel, L["Skill list"], 136, y, 110, function() ns.UI.ShowList() end)
     PushButton(panel, L["What can I learn?"], 252, y, 140, function() ns.Check("manual") end)

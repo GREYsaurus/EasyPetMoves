@@ -1,7 +1,4 @@
-"""Writes TODO.md from EasyPetMoves/Data.lua: everything that still has to be checked in game.
-
-    python tools/make_todo.py        (needs: pip install lupa)
-"""
+"""writes TODO.md from Data.lua, what still needs checking in game. needs lupa: python tools/make_todo.py"""
 import os
 
 try:

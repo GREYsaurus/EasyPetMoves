@@ -1,7 +1,5 @@
--- Easy Pet Moves: events, saved variables, what I know, what I qualify for, the guide's steps and the slash commands
--- no frames in here, those are in UI.lua and Navigation.lua
--- client is WoW Forever, interface 16001 (modern engine). every API call is guarded, and "secret" values (in combat or
--- instances) get checked before use
+-- Easy Pet Moves: events, saved variables, what I know and qualify for, the guide's steps, slash commands. no frames
+-- careful: values can be "secret" in combat or instances, check before using them
 local ADDON, ns = ...
 local L = ns.L
 local D = ns.Data
@@ -418,9 +416,8 @@ local function RankFromText(s)
     return tonumber(s:match("(%d+)"))
 end
 
--- Beast Training and the pet trainer both use the trainer window with trainer type "Pet".
--- Beast Training (no NPC) lists every pet skill you know; at a trainer NPC the rows marked
--- "used" are the ones you already know. Trainer-only skills aren't in the data and are skipped.
+-- Beast Training and the pet trainer share the trainer window (type "Pet")
+-- Beast Training lists every skill I know. at a trainer NPC only the "used" rows are known
 local function ScanTrainer()
     if not ns.isHunter then return end
     if not (C_Trainer and C_Trainer.GetTrainerType and Enum and Enum.TrainerType) then return end
@@ -737,12 +734,8 @@ function ns.UnignoreAll()
     return n
 end
 
--- everything the skill list needs to know about one skill:
---   known   = rank I know (0 = none), best = best rank I can get now (nil = none yet)
---   next    = the first rank above what I know, and nextLevel = the level it needs
---   state   = "guide" | "new" | "ignored" | "waiting" | "known" | "later" | "max"
---   dismissed = rank it's skipped up to (or nil), ignored = true when every rank is skipped
---   waiting = the "Remind me in <zone>" entry, inZone = a beast for best is in my zone
+-- everything the skill list needs about one skill. known/best/next are ranks, dismissed = rank it's skipped up to
+-- waiting = the "Remind me in <zone>" entry, inZone = a beast for best is in my zone
 function ns.SkillStatus(ability)
     local ab = D.abilities[ability]
     if not ab then return nil end
@@ -835,10 +828,7 @@ function ns.Check(reason)
 end
 
 -- The guide
--- lives in ns.char.guide so it survives /reload and logging out:
---   { ability, rank, steps = { "stable", "pick", ... }, step = index, beastId, knownPets, stableSeen }
--- steps: stable (put the current pet away), pick (choose a beast), travel (go and tame it),
---        learn (fight until I learn the skill), teach (teach it to the pet I want with Beast Training)
+-- lives in ns.char.guide so it survives /reload. steps: stable, pick, travel, learn, teach
 
 local G = {}
 ns.Guide = G
@@ -1046,9 +1036,7 @@ end
 local SNOOZE = 15 * 60
 local function Now() return time and time() or (GetTime and GetTime() or 0) end
 
--- the guide's snooze button: puts the guide away but keeps its progress. comes back in the beast's zone if that's
--- somewhere else, otherwise after 15 minutes
--- g.paused = { zones = {...} } or { untilTime = <time()> }
+-- snooze: puts the guide away but keeps its progress. comes back in the beast's zone, or after 15 min if I'm in it
 function G.Snooze()
     local g = State()
     if not g then return end

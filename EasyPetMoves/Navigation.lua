@@ -1,9 +1,5 @@
--- Easy Pet Moves: my own waypoint. an arrow with distance, a world map pin and a minimap pin, no TomTom or libraries
---   position   C_Map.GetBestMapForUnit + C_Map.GetPlayerMapPosition (nil inside instances)
---   yards      C_Map.GetWorldPosFromMapPos turns map points into world yards
---   direction  GetPlayerFacing (radians, 0 = north, counter-clockwise; nil where restricted)
---   minimap    C_Minimap.GetViewRadius gives the minimap's radius in yards
--- without a position or facing (instances, some combat) the arrow says so and waits
+-- Easy Pet Moves: my own waypoint (arrow, world map pin, minimap pin), no TomTom needed
+-- no position or facing in instances and some combat, the arrow says so and waits
 local _, ns = ...
 local L = ns.L
 

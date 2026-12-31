@@ -1,7 +1,4 @@
-"""Runs tests/smoke.lua (the addon against a mocked WoW API). Needs: pip install lupa
-
-    python tests/run_tests.py
-"""
+"""runs tests/smoke.lua against a mocked WoW API, needs lupa: python tests/run_tests.py"""
 import os
 import sys
 

@@ -1,18 +1,5 @@
-# Push a version tag -> build the addon zip, create a GitHub release and upload the zip to
-# CurseForge (project id from "## X-Curse-Project-ID" in the .toc). Same pipeline as BB's Hit List
-# and Buff-o-Matic.
-#
-#   v0.1.0-beta1  -> CurseForge "Beta" file, GitHub pre-release
-#   v0.1.0-alpha1 -> CurseForge "Alpha" file, GitHub pre-release
-#   v0.1.0        -> CurseForge "Release" file, GitHub release
-# The packager decides that from the tag name: "alpha" or "beta" anywhere in it.
-#
-# Game version: the packager reads "## Interface: 16001" and asks CurseForge which version that is
-# (1.60.1, WoW Forever). The log line "Game version: 1.60.1" confirms it. See docs/RELEASING.md if a
-# new Forever patch isn't listed on CurseForge yet.
-#
-# Needs the CF_API_KEY repository secret. Without it the packager skips CurseForge and still makes
-# the GitHub release.
+# push a version tag -> GitHub release + CurseForge upload. "alpha" or "beta" in the tag makes it a pre-release
+# needs secret CF_API_KEY, skips CurseForge without it. docs/RELEASING.md if CurseForge doesn't list the patch yet
 name: Release
 
 on:

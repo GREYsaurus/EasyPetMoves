@@ -1,6 +1,4 @@
--- loads every addon file in TOC order against a small mock of the WoW API and plays a session: login, announcement, a
--- full taming guide, the arrow maths, slash commands
--- run with: python tests/run_tests.py
+-- loads the addon against a small WoW mock and plays a session. run with: python tests/run_tests.py
 local ADDON_DIR = ...
 
 local checks, failed = 0, 0

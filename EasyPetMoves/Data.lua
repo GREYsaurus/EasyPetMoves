@@ -1,20 +1,6 @@
--- Easy Pet Moves: all pet ability data. to fix data, this is the only file to touch
--- source: Petopia Forever, https://www.wow-petopia.com/forever/abilities.php (read 2026-12-02). a lot of it is from the
--- limited beta and still being corrected, so "best known", not final. NPC ids are the Wowhead Forever ids Petopia links
--- to (https://www.wowhead.com/forever/npc=<id>)
--- careful, "level" is the PET level a rank needs. a pet can't be above my level and I can't tame a beast above it, so a
--- rank is available when my level >= the rank's level AND some beast that teaches it is tameable at my level
---   D.abilities["Name"] = {
---     source   = "tame" (learn by taming a beast that knows it). what the pet trainer teaches (Growl, Great Stamina,
---                Natural Armor, resistances) is left out on purpose, every pet can learn those there
---     families = "all" or a list of family names exactly as the game shows them on enUS,
---     ranks    = { R(petLevel, trainingPoints, "effect", { beasts }), ... }   -- index = rank
---   }
---   beast = { npcId, "Name", "Family", minLevel, maxLevel, "Zone", flag }
---     flag "D" = inside a dungeon, "R" = inside a raid, "?" = Petopia's entry looks wrong
---            (see TODO.md), nil = open world
--- coordinates: Petopia has none, so none are shipped. D.coords below is for hand-checked spots. without one it uses a spot
--- I saw the beast at (saved when I target it), then Questie/QuestieDB if installed, then just the zone name. never a guess
+-- all pet ability data, from Petopia Forever (2026-12-02). some is still beta info, so not final
+-- careful, a rank's level is the PET level. trainer skills are left out on purpose
+-- beast = { npcId, name, family, min, max, zone, flag }. flag: D dungeon, R raid, ? looks wrong (TODO.md)
 
 local _, ns = ...
 local D = {}

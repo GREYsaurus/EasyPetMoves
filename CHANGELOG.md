@@ -2,6 +2,15 @@
 
 Newest first. One section per version, headed `## <version> (<date>)`, with plain bullets written for players. The newest section is what the Discord release post quotes.
 
+## 0.2.3 (2027-01-01)
+
+- Fixed: getting out a pet you already had could complete the "Go and tame it" step.
+- Fixed: the "teach it" step completed while the pet that taught you the skill was still out. It now waits for the pet you want to teach.
+- Fixed: targeting the beast you're after counted as arriving right away. The arrow now points to where you found it.
+- Fixed: some stable masters were saved as "Unknown".
+- The pop-up's "see the list" link no longer closes the skill list when it's already open.
+- Forgetting a skill, or resetting, also clears its reminders.
+
 ## 0.2.2 (2026-12-07)
 
 - Skill list: "Ignore what my pet can't learn" ignores every skill your current pet's family can't learn, in one click.

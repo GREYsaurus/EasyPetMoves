@@ -260,7 +260,7 @@ local function CreatePopup()
     -- "+3 more skills": opens the skill list
     f.more = Button(f, "", 120, function()
         f:Hide()   -- counts as "Remind me later" for this one
-        UI.ShowList()
+        UI.OpenList()
     end)
     f.more.label:SetFont(FONT, 11, "")
     f.more:SetPoint("TOPLEFT", f.pet, "BOTTOMLEFT", -13, -3)
@@ -995,6 +995,15 @@ local function CreateList()
 
     if UISpecialFrames then table.insert(UISpecialFrames, "EasyPetMovesList") end
     return f
+end
+
+-- Opens the list, and leaves it open when it already is.
+function UI.OpenList()
+    if list and list:IsShown() then
+        list:Raise()
+        return
+    end
+    UI.ShowList()
 end
 
 -- ability (optional): open on that skill. Without it the window toggles.

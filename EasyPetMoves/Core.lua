@@ -133,6 +133,10 @@ local function InitDB()
     db.chars = db.chars or {}          -- per-character progress
     db.seen = db.seen or {}            -- [npcId] = { map, x, y, t }: where you targeted a beast
     db.stables = db.stables or {}      -- stable masters you opened
+    -- the game gives "Unknown" until it has loaded the name
+    for _, s in ipairs(db.stables) do
+        if s.name == "Unknown" or s.name == UNKNOWNOBJECT then s.name = nil end
+    end
     db.pos = db.pos or {}              -- frame positions
     ns.db = db
 
@@ -145,6 +149,7 @@ local function InitDB()
     char.name = UnitName("player")
     char.known = char.known or {}          -- [ability] = highest rank you (the hunter) know
     char.dismissed = char.dismissed or {}  -- [ability] = rank dismissed up to
+    char.pets = char.pets or {}            -- ["name|family"] = true: pets I've had out outside the taming step
     char.waiting = char.waiting or {}      -- [ability] = { rank, zones, beastId }: "Remind me in <zone>"
     ns.char = char
 end
@@ -352,6 +357,7 @@ end)
 local function RememberSpot(list, name)
     local map, x, y = ns.PlayerPos()
     if not map then return end
+    if name == "Unknown" or name == UNKNOWNOBJECT then name = nil end -- not loaded yet, next visit has it
     x, y = Round1(x * 100), Round1(y * 100)
     for _, s in ipairs(list) do
         if s.map == map and math.abs(s.x - x) < 2 and math.abs(s.y - y) < 2 then
@@ -857,7 +863,8 @@ local function Refresh()
 end
 
 -- Point the arrow at whatever the current step needs, or clear it.
-local function Aim()
+-- here: the spot is where I'm standing right now
+local function Aim(here)
     local g = State()
     if not g or not ns.Nav then return end
     local id = g.steps[g.step]
@@ -874,7 +881,7 @@ local function Aim()
         local b = G.Beast()
         local spot = b and ns.BeastSpot(b)
         if spot then
-            ns.Nav.Set(spot.map, spot.x, spot.y, b.name, { keep = true, source = spot.source })
+            ns.Nav.Set(spot.map, spot.x, spot.y, b.name, { keep = true, source = spot.source, here = here })
         else
             ns.Nav.Clear(true)
         end
@@ -902,6 +909,28 @@ end
 
 local function OldPet(g, key)
     return g.knownPets ~= nil and g.knownPets[key] == true
+end
+
+-- a pet I had before this guide started. a beast keeps its own name when it's tamed, so one named like a beast of
+-- this rank could be new
+local function HadBefore(g, pet)
+    if not ns.char.pets[PetKey(pet)] then return false end
+    local r = D.abilities[g.ability] and D.abilities[g.ability].ranks[g.rank]
+    for _, b in ipairs(r and r.beasts or {}) do
+        if b.name == pet.name then return false end
+    end
+    return true
+end
+
+local function RememberMyPet()
+    if not ns.isHunter or not ns.char or G.StepId() == "travel" then return end
+    local key = PetKey(ns.PetInfo())
+    if key then ns.char.pets[key] = true end
+end
+
+-- Is the pet that taught me the skill out? It knows the skill already, so that isn't "taught my pet".
+local function TeacherOut(g, pet)
+    return g.tamedPet ~= nil and PetKey(pet) == g.tamedPet
 end
 
 -- Does a pet tamed from this NPC teach the guide's rank? nil when the NPC isn't known.
@@ -942,7 +971,10 @@ local function Enter()
             g.beastId = list[1] and list[1].id or nil
         end
     elseif id == "travel" then
+        g.tamedPet = nil
         RememberPet(g)
+    elseif id == "teach" and #g.steps > 1 and not g.tamedPet then
+        g.tamedPet = PetKey(ns.PetInfo())
     end
     Aim()
     Refresh()
@@ -1101,9 +1133,11 @@ function G.Poll()
         local pet = ns.PetInfo()
         local key = PetKey(pet)
         if pet and (pet.skills[g.ability] or 0) >= g.rank then
+            g.tamedPet = key
             Complete("travel")
-        elseif key and not OldPet(g, key) then
+        elseif key and not OldPet(g, key) and not HadBefore(g, pet) then
             if G.Teaches(pet.npcId) or TeachingFamily(g, pet.family) then
+                g.tamedPet = key
                 Complete("travel")
             else
                 g.warned = g.warned or {}
@@ -1120,7 +1154,7 @@ function G.Poll()
         if ns.KnownRank(g.ability) >= g.rank then Complete(id) end
     elseif id == "teach" then
         local pet = ns.PetInfo()
-        if pet and (pet.skills[g.ability] or 0) >= g.rank then Complete("teach") end
+        if pet and (pet.skills[g.ability] or 0) >= g.rank and not TeacherOut(g, pet) then Complete("teach") end
     end
 end
 
@@ -1146,7 +1180,10 @@ end
 
 function G.OnBeastSeen(id)
     local g = State()
-    if g and g.beastId == id and g.steps[g.step] == "travel" then Refresh() end
+    if g and g.beastId == id and g.steps[g.step] == "travel" then
+        Aim(true)
+        Refresh()
+    end
 end
 
 function G.Resume()
@@ -1220,14 +1257,19 @@ function G.Describe(id)
         local first = known and "" or (L["You don't know this skill yourself yet, so Beast Training won't list it until you learn it."] .. "\n")
         return string.format(L["Teach %s to your pet"], label),
             first .. L["Call the pet you want to keep (get it from the stable if you put it away). Open Beast Training (spellbook, General tab), pick the skill and click Train."]
-            .. "\n" .. verdict .. (status == "has" and "" or ("\n" .. L["Click Next when it's done; I also notice by myself."]))
+            .. "\n" .. verdict .. (status == "has" and not TeacherOut(g, ns.PetInfo()) and "" or ("\n" .. L["Click Next when it's done; I also notice by myself."]))
     end
     return "", ""
 end
 
 -- Events that can move the guide forward
 ns.On("UNIT_PET", function(unit)
-    if unit == "player" then ns.After(0.5, G.Poll) end
+    if unit == "player" then
+        ns.After(0.5, function()
+            RememberMyPet()
+            G.Poll()
+        end)
+    end
 end)
 ns.On("PET_STABLE_SHOW", function()
     if not ns.isHunter or not ns.db then return end
@@ -1267,6 +1309,7 @@ ns.On("PLAYER_LOGIN", function()
     ns.isHunter = class == "HUNTER"
     if not ns.isHunter then return end   -- stays completely silent on other classes
     ns.After(4, function()
+        RememberMyPet()
         G.Resume()
         ns.Check("login")
     end)
@@ -1417,6 +1460,7 @@ local function Slash(msg)
         if not ability then return ns.Print(L["Unknown skill. Try /epm list."]) end
         ns.char.known[ability] = nil
         ns.char.dismissed[ability] = nil
+        ns.char.waiting[ability] = nil
         ns.ListChanged()
         ns.Print(string.format(L["Forgot %s: it can be announced again."], ability))
     elseif cmd == "scan" then
@@ -1431,7 +1475,7 @@ local function Slash(msg)
         shown, snoozeUntil, quietUntil = {}, {}, 0
         if rest:lower() == "all" then
             G.Stop(true)
-            ns.char.known, ns.char.dismissed = {}, {}
+            ns.char.known, ns.char.dismissed, ns.char.waiting = {}, {}, {}
             ns.Print(L["Reset window positions, reminders and this character's progress."])
         else
             ns.Print(L["Reset window positions and reminders."])

@@ -343,7 +343,50 @@ check(ns.KnownRank("Furious Howl") == 1, "learn message recorded")
 check(ns.Guide.StepId() == "teach", "learning completes the learn step")
 W.petSpells = { { "Furious Howl", "Rank 1" } }
 Fire("SPELLS_CHANGED")
-check(ns.char.guide == nil, "guide finishes when the pet knows the skill")
+check(ns.Guide.StepId() == "teach", "the beast that taught it knows the skill already, that's not teaching my pet")
+W.pet = { name = "Fang", level = 12, family = "Wolf", guid = "Pet-0-1-2-3-165189-0F" }
+W.petSpells = {}
+Fire("UNIT_PET", "player")
+RunTimers()
+check(ns.Guide.StepId() == "teach", "my own pet doesn't know it yet")
+check(ns.char.pets["Fang|Wolf"], "remembered as my pet")
+W.petSpells = { { "Furious Howl", "Rank 1" } }
+Fire("SPELLS_CHANGED")
+check(ns.char.guide == nil, "guide finishes when my pet knows the skill")
+-- a pet I've had before, called during the taming step of a guide that started without it
+W.pet, W.petSpells = nil, {}
+Fire("UNIT_PET", "player")
+RunTimers()
+ns.Guide.Start("Furious Howl", 1, nil, 1765)
+ns.char.known["Furious Howl"] = nil
+ns.Guide.Start("Furious Howl", 1, nil, 1765)
+ns.Guide.Next()
+check(ns.Guide.StepId() == "travel", "taming step without a pet out")
+W.pet = { name = "Fang", level = 12, family = "Wolf", guid = "Pet-0-1-2-3-165189-1F" }
+Fire("UNIT_PET", "player")
+RunTimers()
+check(ns.Guide.StepId() == "travel", "my old wolf isn't the beast I have to tame")
+W.pet = nil
+-- targeting the beast: the arrow goes there at once, and doesn't "arrive" before I've moved away
+W.target, W.px, W.py = 1765, 0.3, 0.3
+Fire("PLAYER_TARGET_CHANGED")
+check(ns.Nav.target and ns.Nav.target.x == 30 and ns.Nav.target.here, "arrow to the beast I just targeted")
+W.target = nil
+ns.Guide.Stop(true)
+ns.char.known["Furious Howl"] = 1
+-- a stable master whose name hasn't loaded
+local stables = #ns.db.stables
+W.npc, W.px, W.py = "Unknown", 0.9, 0.9
+Fire("PET_STABLE_SHOW")
+check(#ns.db.stables == stables + 1 and ns.db.stables[stables + 1].name == nil, "no stable master called Unknown")
+table.remove(ns.db.stables)
+W.npc, W.px, W.py = "Sarah Goode", 0.46, 0.71
+-- reminders go too
+ns.char.waiting.Bite = { rank = 2, zones = { "Mulgore" } }
+SlashCmdList["EASYPETMOVES"]("forget bite")
+check(ns.char.waiting.Bite == nil, "/epm forget drops the reminder")
+W.pet = { name = "Worg", level = 10, family = "Wolf", guid = "Pet-0-1-2-3-1765-0B" }
+W.petSpells = { { "Furious Howl", "Rank 1" } }
 RunTimers()
 EasyPetMovesPopup.handled = true
 EasyPetMovesPopup:Hide()

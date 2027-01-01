@@ -318,7 +318,9 @@ local function OnUpdate(_, elapsed)
     local dist = math.sqrt(north * north + west * west)
     if isYards then
         arrow.dist:SetText(FormatDistance(dist))
-        if dist <= (ns.db.arriveYards or 25) then return Arrived() end
+        local close = dist <= (ns.db.arriveYards or 25)
+        if not close then t.here = nil end
+        if close and not t.here then return Arrived() end
     else
         arrow.dist:SetText("")
     end
@@ -359,6 +361,7 @@ local function SetNative(t)
 end
 
 -- map: uiMapID; x, y: 0-100. opts: { source =, onArrive =, keep = true (no chat line) }
+-- here = true: the spot is where you stand, so you only arrive after you've been away from it
 function N.Set(map, x, y, title, opts)
     if type(map) ~= "number" or type(x) ~= "number" or type(y) ~= "number" then return false end
     opts = opts or {}
@@ -368,7 +371,7 @@ function N.Set(map, x, y, title, opts)
         return true
     end
     if old and old.nativeSet and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
-    N.target = { map = map, x = x, y = y, title = title, source = opts.source, onArrive = opts.onArrive }
+    N.target = { map = map, x = x, y = y, title = title, source = opts.source, onArrive = opts.onArrive, here = opts.here }
     arrow = arrow or CreateArrow()
     EnsureMapPin()
     EnsureMinimapPin()
